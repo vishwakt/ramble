@@ -9,6 +9,7 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 - **Hold-to-talk in any app.** Hold Right ⌥ Option, speak, release. The text is pasted where your cursor is.
 - **Hands-free for longer thoughts.** Double-tap Right ⌥ to keep listening without holding the key. Tap it once more to finish.
 - **See that it is listening.** A small pill at the bottom of the screen shows your voice level while Ramble listens, and its progress while it transcribes.
+- **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.
 - **Pick your cleanup model, or none.** An open-weight LLM removes "um"s, false starts and self-corrections ("at 3, no wait, at 4" becomes "at 4"), fixes punctuation, and turns "question mark" into `?`. Choose Qwen3, Llama 3.2, Gemma 4, Qwen2.5, any MLX model from Hugging Face, or turn cleanup off.
@@ -90,6 +91,23 @@ M5 MacBook, 32 GB, after warm-up. Clips were generated with macOS text-to-speech
 | Cleanup | Gemma 4 E2B | 11.3 s | 603 ms | dropped a leading "So" |
 | Cleanup | Qwen2.5 1.5B | 11.3 s | 394 ms | dropped "also" |
 
+## Personal dictionary
+
+Open the menu, then **Dictionary > Edit…**. Each entry has:
+
+- **Word or phrase**, spelled the way you want it: `Kowalczyk`, `Claude Code`, `iPhone`.
+- **Heard as** (optional): what Ramble types instead, comma separated: `cloud code, clod code`.
+
+Ramble uses the dictionary at three points:
+
+1. **Speech.** Parakeet re-checks the audio for your words with a small extra model (about 130 MB, downloaded when you add your first word). Whisper receives the words as a prompt, which helps less.
+2. **Cleanup.** The cleanup model is told to spell your words exactly as written.
+3. **Final pass.** Every "heard as" variant, and any wrong capitalization of the word itself, is replaced before pasting.
+
+In one test, Parakeet misspelled an uncommon surname. After adding it to the dictionary, it came out right, with no measurable slowdown.
+
+The dictionary is stored in `~/Library/Application Support/Ramble/dictionary.json`.
+
 ### Compare models on your own audio
 
 The app binary has a test mode that runs one audio file through the pipeline and prints the timings:
@@ -99,7 +117,7 @@ The app binary has a test mode that runs one audio file through the pipeline and
   --speech parakeetV2 --cleanup mlx-community/Llama-3.2-3B-Instruct-4bit
 ```
 
-`--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id or `off`.
+`--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id or `off`. Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
 
 ## How it works
 

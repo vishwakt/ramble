@@ -23,6 +23,12 @@ final class AppState: ObservableObject {
     @Published var audioLevel: Float = 0
     @Published var handsFree = false
     @Published private(set) var records: [DictationRecord] = []
+    @Published var dictionary: [DictionaryEntry] {
+        didSet {
+            PersonalDictionary.save(dictionary)
+            updateVocabularySoon()
+        }
+    }
 
     @Published var speechModel: SpeechModel {
         didSet { defaults.set(speechModel.rawValue, forKey: "speechModel"); loadSpeech() }
@@ -43,13 +49,15 @@ final class AppState: ObservableObject {
     private var overlay: OverlayController?
     private var gesture = KeyGesture()
     private var gestureTimer: Timer?
+    private var vocabularyTask: Task<Void, Never>?
 
     var cleanupModelID: String {
         cleanupChoice == CleanupModel.custom.id ? customCleanupID.trimmingCharacters(in: .whitespaces) : cleanupChoice
     }
 
     /// Overrides are for --file test mode and are not saved.
-    init(speech: SpeechModel? = nil, cleanup: String? = nil) {
+    init(speech: SpeechModel? = nil, cleanup: String? = nil, dictionary: [DictionaryEntry]? = nil) {
+        self.dictionary = dictionary ?? PersonalDictionary.load()
         speechModel = speech ?? SpeechModel(rawValue: defaults.string(forKey: "speechModel") ?? "") ?? .parakeetV3
         cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.all[1].id
         customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""
@@ -119,6 +127,7 @@ final class AppState: ObservableObject {
             do {
                 let t = try await makeTranscriber(model)
                 guard model == speechModel else { return }  // selection changed while loading
+                try? await t.setVocabulary(dictionary)
                 transcriber = t
                 refreshReady()
             } catch {
@@ -141,6 +150,16 @@ final class AppState: ObservableObject {
             } catch {
                 status = .error("Cleanup model failed: \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// Rebuilding the speech model's vocabulary is not free, so wait until edits pause.
+    private func updateVocabularySoon() {
+        vocabularyTask?.cancel()
+        vocabularyTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let transcriber else { return }
+            try? await transcriber.setVocabulary(dictionary)
         }
     }
 
@@ -201,12 +220,13 @@ final class AppState: ObservableObject {
             let raw = try await transcriber.transcribe(samples).trimmingCharacters(in: .whitespacesAndNewlines)
             let speechMs = (clock.now - start).milliseconds
 
-            var cleaned = raw
+            var cleaned = PersonalDictionary.apply(dictionary, to: raw)
             var cleanupMs: Int?
             if let cleaner, !raw.isEmpty {
                 status = .cleaning
                 start = clock.now
-                cleaned = try await cleaner.clean(raw)
+                cleaned = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
+                cleaned = PersonalDictionary.apply(dictionary, to: cleaned)  // in case the model changed a spelling back
                 cleanupMs = (clock.now - start).milliseconds
             }
             return Dictation(raw: raw, cleaned: cleaned, audioSeconds: Double(samples.count) / 16_000,
@@ -219,7 +239,9 @@ final class AppState: ObservableObject {
 
     /// Loads the selected models and waits until both are ready (for --file test mode).
     func loadAndWait() async throws {
-        transcriber = try await makeTranscriber(speechModel)
+        let t = try await makeTranscriber(speechModel)
+        try await t.setVocabulary(dictionary)
+        transcriber = t
         let id = cleanupModelID
         cleaner = id.isEmpty ? nil : try await Cleaner(modelID: id)
         status = .ready

@@ -10,10 +10,14 @@ import WhisperKit
 /// Turns 16 kHz mono Float samples into text.
 protocol Transcriber: Sendable {
     func transcribe(_ samples: [Float]) async throws -> String
+    /// Biases recognition toward the user's dictionary words.
+    func setVocabulary(_ entries: [DictionaryEntry]) async throws
 }
 
 actor ParakeetTranscriber: Transcriber {
     private let asr: AsrManager
+    private var ctcModels: CtcModels?
+    private var boosting: VocabularyBoostingSession?
 
     init(version: AsrModelVersion) async throws {
         let models = try await AsrModels.downloadAndLoad(version: version)
@@ -23,12 +27,26 @@ actor ParakeetTranscriber: Transcriber {
 
     func transcribe(_ samples: [Float]) async throws -> String {
         var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-        return try await asr.transcribe(samples, decoderState: &state).text
+        let result = try await asr.transcribe(samples, decoderState: &state)
+        guard let boosting else { return result.text }
+        // Re-checks the audio for dictionary words and swaps in any that were misheard.
+        let rescored = await boosting.rescore(text: result.text, tokenTimings: result.tokenTimings ?? [], audioSamples: samples)
+        return rescored?.text ?? result.text
+    }
+
+    func setVocabulary(_ entries: [DictionaryEntry]) async throws {
+        let terms = entries.filter(\.isValid).map {
+            CustomVocabularyTerm(text: $0.term, aliases: $0.heardAs.isEmpty ? nil : $0.heardAs)
+        }
+        guard !terms.isEmpty else { boosting = nil; return }
+        if ctcModels == nil { ctcModels = try await CtcModels.downloadAndLoad(variant: .ctc110m) }  // ~130 MB, once
+        boosting = try await VocabularyBoostingSession(vocabulary: CustomVocabularyContext(terms: terms), ctcModels: ctcModels!)
     }
 }
 
 actor WhisperTranscriber: Transcriber {
     private let pipe: WhisperKit
+    private var options: DecodingOptions?
 
     init(model: String) async throws {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -37,8 +55,18 @@ actor WhisperTranscriber: Transcriber {
     }
 
     func transcribe(_ samples: [Float]) async throws -> String {
-        let results = try await pipe.transcribe(audioArray: samples)
+        let results = try await pipe.transcribe(audioArray: samples, decodeOptions: options)
         return results.map(\.text).joined(separator: " ")
+    }
+
+    /// Whisper takes the dictionary as a prompt: text it treats as having come just before the audio.
+    func setVocabulary(_ entries: [DictionaryEntry]) async throws {
+        let terms = entries.filter(\.isValid).map(\.term)
+        guard !terms.isEmpty, let tokenizer = pipe.tokenizer else { options = nil; return }
+        var options = DecodingOptions()
+        options.promptTokens = tokenizer.encode(text: " " + terms.joined(separator: ", ") + ".")
+            .filter { $0 < tokenizer.specialTokens.specialTokenBegin }
+        self.options = options
     }
 }
 
@@ -61,11 +89,11 @@ final class Cleaner: Sendable {
         _ = try await clean("um hello there")  // compile GPU kernels now, not on the first dictation
     }
 
-    func clean(_ text: String) async throws -> String {
+    func clean(_ text: String, hint: String? = nil) async throws -> String {
         // A fresh session per dictation so earlier dictations never leak into the next one.
         let session = ChatSession(
             container,
-            instructions: Prompt.cleanup,
+            instructions: [Prompt.cleanup, hint].compactMap { $0 }.joined(separator: "\n\n"),
             generateParameters: GenerateParameters(
                 maxTokens: text.split(separator: " ").count * 3 + 50, temperature: 0),
             additionalContext: ["enable_thinking": false]  // Qwen3 hybrid models: answer directly

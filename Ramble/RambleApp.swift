@@ -24,6 +24,11 @@ struct RambleApp: App {
             Image(systemName: state.menuIcon)
         }
         .menuBarExtraStyle(.window)
+
+        Window("Ramble Dictionary", id: "dictionary") {
+            DictionaryView().environmentObject(state)
+        }
+        .windowResizability(.contentMinSize)
     }
 }
 
@@ -52,6 +57,7 @@ extension AppState {
 
 struct MenuView: View {
     @EnvironmentObject var state: AppState
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -89,6 +95,17 @@ struct MenuView: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { state.loadCleaner() }
                     Text("Press Return to load.").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+
+            HStack {
+                Text("Dictionary").font(.callout)
+                Text(state.dictionary.isEmpty ? "empty" : "\(state.dictionary.count) words")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Edit…") {
+                    NSApp.activate(ignoringOtherApps: true)  // a menu-bar app has to bring itself forward
+                    openWindow(id: "dictionary")
                 }
             }
 
@@ -169,10 +186,12 @@ enum TestMode {
         }
         let speech = value("--speech").flatMap(SpeechModel.init(rawValue:))
         let cleanup = value("--cleanup").map { $0 == "off" ? "" : $0 }
+        // Defaults to your own dictionary; pass a JSON file (or a missing path for none) to override.
+        let dictionary = value("--dictionary").map { PersonalDictionary.load(from: URL(fileURLWithPath: $0)) }
 
         Task { @MainActor in
             do {
-                let state = AppState(speech: speech, cleanup: cleanup)
+                let state = AppState(speech: speech, cleanup: cleanup, dictionary: dictionary)
                 try await state.loadAndWait()
                 let samples = try readWAV(path)
                 _ = await state.process(Array(repeating: 0, count: 16_000))  // warm up

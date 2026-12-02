@@ -92,6 +92,11 @@ struct MenuView: View {
                 }
             }
 
+            if !state.records.isEmpty {
+                Divider()
+                StatsGrid(today: Stats.today(state.records), week: Stats.thisWeek(state.records))
+            }
+
             if let last = state.last {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
@@ -106,7 +111,7 @@ struct MenuView: View {
 
             Divider()
             HStack {
-                Text("Hold Right ⌥ Option to dictate").font(.caption).foregroundStyle(.secondary)
+                Text("Hold Right ⌥ to talk · double-tap for hands-free").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
@@ -120,6 +125,38 @@ struct MenuView: View {
         var s = String(format: "%.1fs audio · speech %d ms", d.audioSeconds, d.speechMs)
         if let c = d.cleanupMs { s += " · cleanup \(c) ms" }
         return s
+    }
+}
+
+struct StatsGrid: View {
+    let today: StatsSummary
+    let week: StatsSummary
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+            GridRow {
+                Text("")
+                Text("Words").font(.caption2).foregroundStyle(.secondary)
+                Text("Time saved").font(.caption2).foregroundStyle(.secondary)
+                Text("Pace").font(.caption2).foregroundStyle(.secondary)
+            }
+            row("Today", today)
+            row("This week", week)
+        }
+        .help("Time saved compares speaking with typing at \(Int(Stats.typingWPM)) words per minute.")
+    }
+
+    private func row(_ title: String, _ s: StatsSummary) -> some View {
+        GridRow {
+            Text(title).font(.caption.bold())
+            Text(s.words.formatted()).font(.callout.monospacedDigit())
+            Text(Self.duration(s.minutesSaved)).font(.callout.monospacedDigit())
+            Text(s.words > 0 ? "\(s.wordsPerMinute) wpm" : "-").font(.callout.monospacedDigit())
+        }
+    }
+
+    static func duration(_ minutes: Double) -> String {
+        minutes < 60 ? "\(Int(minutes.rounded())) min" : String(format: "%.1f h", minutes / 60)
     }
 }
 

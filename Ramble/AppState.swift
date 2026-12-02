@@ -15,9 +15,14 @@ final class AppState: ObservableObject {
         case loading(String), ready, recording, transcribing, cleaning, error(String)
     }
 
-    @Published var status: Status = .loading("Starting…")
+    @Published var status: Status = .loading("Starting…") {
+        didSet { overlay?.setVisible([.recording, .transcribing, .cleaning].contains(status)) }
+    }
     @Published var last: Dictation?
     @Published var accessibilityOK = Permissions.accessibilityGranted(prompt: false)
+    @Published var audioLevel: Float = 0
+    @Published var handsFree = false
+    @Published private(set) var records: [DictationRecord] = []
 
     @Published var speechModel: SpeechModel {
         didSet { defaults.set(speechModel.rawValue, forKey: "speechModel"); loadSpeech() }
@@ -35,6 +40,9 @@ final class AppState: ObservableObject {
     private var transcriber: Transcriber?
     private var cleaner: Cleaner?
     private var permissionTimer: Timer?
+    private var overlay: OverlayController?
+    private var gesture = KeyGesture()
+    private var gestureTimer: Timer?
 
     var cleanupModelID: String {
         cleanupChoice == CleanupModel.custom.id ? customCleanupID.trimmingCharacters(in: .whitespaces) : cleanupChoice
@@ -49,6 +57,11 @@ final class AppState: ObservableObject {
 
     /// Hotkey, permissions and models. Not called in --file test mode.
     func startInteractive() {
+        records = Stats.load()
+        overlay = OverlayController(state: self)
+        recorder.onLevel = { [weak self] level in
+            Task { @MainActor in self?.audioLevel = level }
+        }
         accessibilityOK = Permissions.accessibilityGranted(prompt: true)
         installHotkey()
         // macOS only delivers other apps' key events once Accessibility is granted, so re-arm when it is.
@@ -66,8 +79,34 @@ final class AppState: ObservableObject {
 
     private func installHotkey() {
         hotkey = HotkeyMonitor(
-            onPress: { [weak self] in self?.startRecording() },
-            onRelease: { [weak self] in self?.finishRecording() })
+            onPress: { [weak self] in self?.handle(self?.gesture.press(at: Self.now)) },
+            onRelease: { [weak self] in self?.handle(self?.gesture.release(at: Self.now)) })
+    }
+
+    private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    private func handle(_ action: KeyGesture.Action?) {
+        guard let action else { return }
+        switch action {
+        case .start:
+            if !startRecording() { gesture.reset() }
+        case .stop:
+            finishRecording()
+        case .becomeHandsFree:
+            gestureTimer?.invalidate()
+            handsFree = true
+        case .scheduleTimeout(let deadline):
+            gestureTimer = Timer.scheduledTimer(withTimeInterval: deadline - Self.now, repeats: false) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.handle(self.gesture.timeout(at: Self.now))
+                }
+            }
+        case .cancel:
+            cancelRecording()
+        case .none:
+            break
+        }
     }
 
     // MARK: Models
@@ -112,24 +151,41 @@ final class AppState: ObservableObject {
 
     // MARK: Dictation
 
-    private func startRecording() {
-        guard status == .ready else { NSSound.beep(); return }
+    private func startRecording() -> Bool {
+        guard status == .ready else { NSSound.beep(); return false }
         do {
             try recorder.start()
             status = .recording
+            return true
         } catch {
             status = .error("Microphone: \(error.localizedDescription)")
+            return false
         }
+    }
+
+    private func cancelRecording() {
+        guard status == .recording else { return }
+        _ = recorder.stop()
+        handsFree = false
+        audioLevel = 0
+        status = .ready
     }
 
     private func finishRecording() {
         guard status == .recording else { return }
         let samples = recorder.stop()
-        guard samples.count > 16_000 / 3 else { status = .ready; return }  // ignore taps under ~0.3 s
+        handsFree = false
+        audioLevel = 0
+        guard samples.count > 16_000 / 3 else { status = .ready; return }  // ignore recordings under ~0.3 s
         Task {
             if let result = await process(samples) {
                 last = result
-                if !result.cleaned.isEmpty { Paster.paste(result.cleaned) }
+                if !result.cleaned.isEmpty {
+                    Paster.paste(result.cleaned)
+                    records.append(DictationRecord(date: Date(), words: Stats.wordCount(result.cleaned),
+                                                   spokenWords: Stats.wordCount(result.raw), seconds: result.audioSeconds))
+                    Stats.save(records)
+                }
             }
             if case .error = status {} else { status = .ready }
         }

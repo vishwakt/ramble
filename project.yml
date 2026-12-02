@@ -45,11 +45,24 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
-        NSMicrophoneUsageDescription: Ramble listens only while you hold the dictation key, and transcribes on your Mac.
+        NSMicrophoneUsageDescription: Ramble listens only while you dictate, and transcribes on your Mac.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.vishwakt.ramble
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
+        SWIFT_VERSION: "5.0"
+    scheme:
+      testTargets: [RambleTests]
+  RambleTests:
+    type: bundle.unit-test
+    platform: macOS
+    # Not hosted in the app: the pure logic files are compiled straight into the tests.
+    sources: [Tests, Ramble/KeyGesture.swift, Ramble/Stats.swift]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
         SWIFT_VERSION: "5.0"

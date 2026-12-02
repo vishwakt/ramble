@@ -7,6 +7,9 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 ## What it does
 
 - **Hold-to-talk in any app.** Hold Right ⌥ Option, speak, release. The text is pasted where your cursor is.
+- **Hands-free for longer thoughts.** Double-tap Right ⌥ to keep listening without holding the key. Tap it once more to finish.
+- **See that it is listening.** A small pill at the bottom of the screen shows your voice level while Ramble listens, and its progress while it transcribes.
+- **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.
 - **Pick your cleanup model, or none.** An open-weight LLM removes "um"s, false starts and self-corrections ("at 3, no wait, at 4" becomes "at 4"), fixes punctuation, and turns "question mark" into `?`. Choose Qwen3, Llama 3.2, Gemma 4, Qwen2.5, any MLX model from Hugging Face, or turn cleanup off.
 - **Fast.** About 1 second from releasing the key to pasted text on an M-series Mac with the default models.
@@ -35,7 +38,11 @@ cd ramble
 open build/Ramble.app
 ```
 
-To work in Xcode, run `xcodegen generate` and open `Ramble.xcodeproj`.
+To work in Xcode, run `xcodegen generate` and open `Ramble.xcodeproj`. Run the unit tests with:
+
+```bash
+xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS,arch=arm64" -skipMacroValidation
+```
 
 ## First run
 
@@ -43,6 +50,13 @@ To work in Xcode, run `xcodegen generate` and open `Ramble.xcodeproj`.
 2. Allow **Microphone** access when asked.
 3. Allow **Accessibility** access (System Settings > Privacy & Security > Accessibility > Ramble). Ramble needs it to see the hotkey in other apps and to paste for you.
 4. Wait for the status to say **Ready** (the first launch downloads the models), then hold Right Option and talk.
+
+| Gesture | What happens |
+|---|---|
+| Hold Right ⌥, talk, release | Records while held, then pastes |
+| Double-tap Right ⌥ | Starts hands-free recording |
+| Tap Right ⌥ (while hands-free) | Stops, then pastes |
+| A single quick tap | Ignored |
 
 ## Models
 
@@ -102,7 +116,8 @@ Your clipboard is restored right after the paste.
 
 - Audio is recorded only while you hold the key, and is kept in memory only.
 - Transcription and cleanup run locally. The only network traffic is the one-time model download from Hugging Face.
-- Ramble collects no analytics.
+- Ramble collects no analytics. Your stats are counts only (date, word count, recording length), stored in `~/Library/Application Support/Ramble/stats.json`. The words themselves are never saved.
+- Time saved assumes a typing speed of 40 words per minute.
 
 ## Troubleshooting
 

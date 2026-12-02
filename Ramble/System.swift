@@ -8,6 +8,8 @@ final class Recorder {
     private var samples: [Float] = []
     private let lock = NSLock()
     private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    /// Microphone level (RMS) for each audio buffer, called off the main thread.
+    var onLevel: ((Float) -> Void)?
 
     func start() throws {
         lock.withLock { samples.removeAll() }
@@ -27,6 +29,9 @@ final class Recorder {
             }
             let chunk = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
             self.lock.withLock { self.samples.append(contentsOf: chunk) }
+            if let onLevel = self.onLevel, !chunk.isEmpty {
+                onLevel(sqrt(chunk.reduce(0) { $0 + $1 * $1 } / Float(chunk.count)))  // RMS
+            }
         }
         engine.prepare()
         try engine.start()

@@ -23,6 +23,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Ramble listens only while you hold the dictation key, and transcribes on your Mac.</string>
+	<string>Ramble listens only while you dictate, and transcribes on your Mac.</string>
 </dict>
 </plist>

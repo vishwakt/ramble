@@ -1,0 +1,175 @@
+import AppKit
+import Foundation
+
+struct Dictation {
+    let raw: String
+    let cleaned: String
+    let audioSeconds: Double
+    let speechMs: Int
+    let cleanupMs: Int?
+}
+
+@MainActor
+final class AppState: ObservableObject {
+    enum Status: Equatable {
+        case loading(String), ready, recording, transcribing, cleaning, error(String)
+    }
+
+    @Published var status: Status = .loading("Starting…")
+    @Published var last: Dictation?
+    @Published var accessibilityOK = Permissions.accessibilityGranted(prompt: false)
+
+    @Published var speechModel: SpeechModel {
+        didSet { defaults.set(speechModel.rawValue, forKey: "speechModel"); loadSpeech() }
+    }
+    @Published var cleanupChoice: String {
+        didSet { defaults.set(cleanupChoice, forKey: "cleanupChoice"); loadCleaner() }
+    }
+    @Published var customCleanupID: String {
+        didSet { defaults.set(customCleanupID, forKey: "customCleanupID") }
+    }
+
+    private let defaults = UserDefaults.standard
+    private let recorder = Recorder()
+    private var hotkey: HotkeyMonitor?
+    private var transcriber: Transcriber?
+    private var cleaner: Cleaner?
+    private var permissionTimer: Timer?
+
+    var cleanupModelID: String {
+        cleanupChoice == CleanupModel.custom.id ? customCleanupID.trimmingCharacters(in: .whitespaces) : cleanupChoice
+    }
+
+    /// Overrides are for --file test mode and are not saved.
+    init(speech: SpeechModel? = nil, cleanup: String? = nil) {
+        speechModel = speech ?? SpeechModel(rawValue: defaults.string(forKey: "speechModel") ?? "") ?? .parakeetV3
+        cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.all[1].id
+        customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""
+    }
+
+    /// Hotkey, permissions and models. Not called in --file test mode.
+    func startInteractive() {
+        accessibilityOK = Permissions.accessibilityGranted(prompt: true)
+        installHotkey()
+        // macOS only delivers other apps' key events once Accessibility is granted, so re-arm when it is.
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, !self.accessibilityOK, Permissions.accessibilityGranted(prompt: false) else { return }
+                self.accessibilityOK = true
+                self.installHotkey()
+            }
+        }
+        Task { _ = await Permissions.requestMicrophone() }
+        loadSpeech()
+        loadCleaner()
+    }
+
+    private func installHotkey() {
+        hotkey = HotkeyMonitor(
+            onPress: { [weak self] in self?.startRecording() },
+            onRelease: { [weak self] in self?.finishRecording() })
+    }
+
+    // MARK: Models
+
+    func loadSpeech() {
+        let model = speechModel
+        transcriber = nil
+        status = .loading("Loading \(model.name)…")
+        Task {
+            do {
+                let t = try await makeTranscriber(model)
+                guard model == speechModel else { return }  // selection changed while loading
+                transcriber = t
+                refreshReady()
+            } catch {
+                status = .error("Speech model failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func loadCleaner() {
+        let id = cleanupModelID
+        cleaner = nil
+        guard !id.isEmpty, id != CleanupModel.custom.id else { refreshReady(); return }
+        status = .loading("Loading \(id.split(separator: "/").last ?? "")…")
+        Task {
+            do {
+                let c = try await Cleaner(modelID: id)
+                guard id == cleanupModelID else { return }
+                cleaner = c
+                refreshReady()
+            } catch {
+                status = .error("Cleanup model failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func refreshReady() {
+        let cleanerPending = !cleanupModelID.isEmpty && cleanupChoice != CleanupModel.custom.id && cleaner == nil
+        if transcriber != nil && !cleanerPending { status = .ready }
+    }
+
+    // MARK: Dictation
+
+    private func startRecording() {
+        guard status == .ready else { NSSound.beep(); return }
+        do {
+            try recorder.start()
+            status = .recording
+        } catch {
+            status = .error("Microphone: \(error.localizedDescription)")
+        }
+    }
+
+    private func finishRecording() {
+        guard status == .recording else { return }
+        let samples = recorder.stop()
+        guard samples.count > 16_000 / 3 else { status = .ready; return }  // ignore taps under ~0.3 s
+        Task {
+            if let result = await process(samples) {
+                last = result
+                if !result.cleaned.isEmpty { Paster.paste(result.cleaned) }
+            }
+            if case .error = status {} else { status = .ready }
+        }
+    }
+
+    /// Runs speech-to-text then optional cleanup. Shared by the hotkey and --file test mode.
+    func process(_ samples: [Float]) async -> Dictation? {
+        guard let transcriber else { return nil }
+        let clock = ContinuousClock()
+        do {
+            status = .transcribing
+            var start = clock.now
+            let raw = try await transcriber.transcribe(samples).trimmingCharacters(in: .whitespacesAndNewlines)
+            let speechMs = (clock.now - start).milliseconds
+
+            var cleaned = raw
+            var cleanupMs: Int?
+            if let cleaner, !raw.isEmpty {
+                status = .cleaning
+                start = clock.now
+                cleaned = try await cleaner.clean(raw)
+                cleanupMs = (clock.now - start).milliseconds
+            }
+            return Dictation(raw: raw, cleaned: cleaned, audioSeconds: Double(samples.count) / 16_000,
+                             speechMs: speechMs, cleanupMs: cleanupMs)
+        } catch {
+            status = .error(error.localizedDescription)
+            return nil
+        }
+    }
+
+    /// Loads the selected models and waits until both are ready (for --file test mode).
+    func loadAndWait() async throws {
+        transcriber = try await makeTranscriber(speechModel)
+        let id = cleanupModelID
+        cleaner = id.isEmpty ? nil : try await Cleaner(modelID: id)
+        status = .ready
+    }
+}
+
+extension Duration {
+    var milliseconds: Int { Int(components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000) }
+}

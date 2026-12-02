@@ -1,0 +1,55 @@
+name: Ramble
+options:
+  bundleIdPrefix: io.github.vishwakt
+  deploymentTarget:
+    macOS: "14.0"
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    from: 0.18.5
+  WhisperKit:
+    url: https://github.com/argmaxinc/argmax-oss-swift
+    from: 1.1.1
+  MLXLM:
+    url: https://github.com/ml-explore/mlx-swift-lm
+    minorVersion: 3.33.0
+  HuggingFace:
+    url: https://github.com/huggingface/swift-huggingface
+    from: 0.9.0
+  Transformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: 1.3.0
+targets:
+  Ramble:
+    type: application
+    platform: macOS
+    sources: [Ramble]
+    dependencies:
+      - package: FluidAudio
+      - package: WhisperKit
+        product: WhisperKit
+      - package: MLXLM
+        product: MLXLLM
+      - package: MLXLM
+        product: MLXLMCommon
+      - package: MLXLM
+        product: MLXHuggingFace
+      - package: HuggingFace
+        product: HuggingFace
+      - package: Transformers
+        product: Tokenizers
+    info:
+      path: Ramble/Info.plist
+      properties:
+        CFBundleDisplayName: Ramble
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        NSMicrophoneUsageDescription: Ramble listens only while you hold the dictation key, and transcribes on your Mac.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.vishwakt.ramble
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        SWIFT_VERSION: "5.0"

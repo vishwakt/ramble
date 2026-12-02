@@ -1,0 +1,104 @@
+import AppKit
+import AVFoundation
+import Carbon.HIToolbox
+
+/// Records the default microphone as 16 kHz mono Float samples.
+final class Recorder {
+    private let engine = AVAudioEngine()
+    private var samples: [Float] = []
+    private let lock = NSLock()
+    private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+
+    func start() throws {
+        lock.withLock { samples.removeAll() }
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard let converter = AVAudioConverter(from: format, to: target) else { return }
+        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+            guard let self else { return }
+            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / format.sampleRate) + 1
+            guard let out = AVAudioPCMBuffer(pcmFormat: self.target, frameCapacity: capacity) else { return }
+            var fed = false
+            converter.convert(to: out, error: nil) { _, status in
+                if fed { status.pointee = .noDataNow; return nil }
+                fed = true
+                status.pointee = .haveData
+                return buffer
+            }
+            let chunk = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
+            self.lock.withLock { self.samples.append(contentsOf: chunk) }
+        }
+        engine.prepare()
+        try engine.start()
+    }
+
+    func stop() -> [Float] {
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        return lock.withLock { samples }
+    }
+}
+
+/// Calls back when the Right Option key goes down and up, in any app.
+final class HotkeyMonitor {
+    private var monitors: [Any] = []
+    private var isDown = false
+    private static let rightOptionMask: UInt = 0x40  // NX_DEVICERALTKEYMASK
+
+    init(onPress: @escaping () -> Void, onRelease: @escaping () -> Void) {
+        let handler: (NSEvent) -> Void = { [weak self] event in
+            guard let self, event.keyCode == kVK_RightOption else { return }
+            let down = event.modifierFlags.rawValue & Self.rightOptionMask != 0
+            guard down != self.isDown else { return }
+            self.isDown = down
+            down ? onPress() : onRelease()
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: handler) {
+            monitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { handler($0); return $0 }) {
+            monitors.append(local)
+        }
+    }
+
+    deinit { monitors.forEach(NSEvent.removeMonitor) }
+}
+
+enum Paster {
+    /// Puts text on the clipboard, presses Cmd+V in the focused app, then restores the old clipboard.
+    static func paste(_ text: String) {
+        let board = NSPasteboard.general
+        let previous = board.string(forType: .string)
+        board.clearContents()
+        board.setString(text, forType: .string)
+
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for keyDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: keyDown)
+            event?.flags = .maskCommand
+            event?.post(tap: .cghidEventTap)
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard let previous else { return }
+            board.clearContents()
+            board.setString(previous, forType: .string)
+        }
+    }
+}
+
+enum Permissions {
+    /// Accessibility lets Ramble see the hotkey in other apps and press Cmd+V for you.
+    static func accessibilityGranted(prompt: Bool) -> Bool {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
+        return AXIsProcessTrustedWithOptions(options)
+    }
+
+    static func openAccessibilitySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    static func requestMicrophone() async -> Bool {
+        await AVCaptureDevice.requestAccess(for: .audio)
+    }
+}

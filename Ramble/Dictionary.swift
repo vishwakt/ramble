@@ -14,7 +14,7 @@ enum PersonalDictionary {
     /// Matches whole words only, ignoring case. Longer variants win over shorter ones.
     static func apply(_ entries: [DictionaryEntry], to text: String) -> String {
         let pairs = entries.filter(\.isValid).flatMap { entry in
-            ([entry.term] + entry.heardAs).map { (variant: $0.trimmingCharacters(in: .whitespaces), term: entry.term) }
+            ([entry.term] + entry.heardAs).map { (variant: cleanVariant($0), term: entry.term) }
         }
         .filter { !$0.variant.isEmpty }
         .sorted { $0.variant.count > $1.variant.count }
@@ -28,6 +28,35 @@ enum PersonalDictionary {
             result = regex.stringByReplacingMatches(
                 in: result, range: NSRange(result.startIndex..., in: result),
                 withTemplate: NSRegularExpression.escapedTemplate(for: term))
+        }
+        return result
+    }
+
+    /// "We show." and " we show " both mean the words "we show": edge spaces and punctuation are dropped.
+    static func cleanVariant(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    }
+
+    /// Splits a "heard as" field on commas into clean variants.
+    static func splitVariants(_ text: String) -> [String] {
+        text.split(separator: ",").map { cleanVariant(String($0)) }.filter { !$0.isEmpty }
+    }
+
+    /// One entry per word: entries with the same word (ignoring case) are combined, keeping the first one's
+    /// position and every distinct, cleaned "heard as" variant.
+    static func merged(_ entries: [DictionaryEntry]) -> [DictionaryEntry] {
+        var result: [DictionaryEntry] = []
+        for entry in entries {
+            let key = entry.term.trimmingCharacters(in: .whitespaces).lowercased()
+            var i = result.firstIndex { $0.term.trimmingCharacters(in: .whitespaces).lowercased() == key } ?? -1
+            if i < 0 {
+                result.append(DictionaryEntry(id: entry.id, term: entry.term, heardAs: []))
+                i = result.count - 1
+            }
+            for variant in entry.heardAs.map(cleanVariant) where !variant.isEmpty
+                && !result[i].heardAs.contains(where: { $0.lowercased() == variant.lowercased() }) {
+                result[i].heardAs.append(variant)
+            }
         }
         return result
     }

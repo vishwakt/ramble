@@ -8,10 +8,14 @@ struct DictionaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Add names, jargon or any word Ramble gets wrong. Under **Heard as**, list what Ramble types instead, separated by commas. It is optional: the word alone already helps Ramble recognize it.")
+            Text("Add names, jargon or any word Ramble gets wrong. Under **Heard as**, list everything Ramble types instead, separated by commas. It is optional: the word alone already helps Ramble recognize it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Label("Avoid everyday phrases under Heard as, such as \"we show\": Ramble replaces them wherever they appear.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
@@ -24,7 +28,7 @@ struct DictionaryView: View {
                         TextField("Word", text: $entry.term)
                         TextField("e.g. cloud code", text: Binding(
                             get: { entry.heardAs.joined(separator: ", ") },
-                            set: { entry.heardAs = Self.split($0) }))
+                            set: { entry.heardAs = PersonalDictionary.splitVariants($0) }))
                         Button {
                             state.dictionary.removeAll { $0.id == entry.id }
                         } label: {
@@ -50,18 +54,16 @@ struct DictionaryView: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 520, minHeight: 260, alignment: .topLeading)
+        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 260, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// Adding a word that is already listed adds the new variants to that row instead of a second row.
     private func add() {
         let term = newTerm.trimmingCharacters(in: .whitespaces)
         guard !term.isEmpty else { return }
-        state.dictionary.append(DictionaryEntry(term: term, heardAs: Self.split(newHeardAs)))
+        state.dictionary = PersonalDictionary.merged(
+            state.dictionary + [DictionaryEntry(term: term, heardAs: PersonalDictionary.splitVariants(newHeardAs))])
         newTerm = ""
         newHeardAs = ""
-    }
-
-    static func split(_ text: String) -> [String] {
-        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 }

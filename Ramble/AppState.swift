@@ -57,7 +57,7 @@ final class AppState: ObservableObject {
 
     /// Overrides are for --file test mode and are not saved.
     init(speech: SpeechModel? = nil, cleanup: String? = nil, dictionary: [DictionaryEntry]? = nil) {
-        self.dictionary = dictionary ?? PersonalDictionary.load()
+        self.dictionary = PersonalDictionary.merged(dictionary ?? PersonalDictionary.load())
         speechModel = speech ?? SpeechModel(rawValue: defaults.string(forKey: "speechModel") ?? "") ?? .parakeetV3
         cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.all[1].id
         customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""

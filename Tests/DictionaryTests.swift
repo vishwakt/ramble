@@ -40,6 +40,25 @@ final class DictionaryTests: XCTestCase {
         XCTAssertNil(PersonalDictionary.cleanupHint([DictionaryEntry(term: "")]))
     }
 
+    func testHeardAsIgnoresTrailingPunctuation() {
+        let e = [DictionaryEntry(term: "Kowalczyk", heardAs: ["Cove all chick."])]
+        XCTAssertEqual(PersonalDictionary.apply(e, to: "Hi, cove all chick, welcome"), "Hi, Kowalczyk, welcome")
+    }
+
+    func testSplitVariants() {
+        XCTAssertEqual(PersonalDictionary.splitVariants(" wish rock, We show.,, Вишвак "), ["wish rock", "We show", "Вишвак"])
+    }
+
+    func testMergesDuplicateWords() {
+        let merged = PersonalDictionary.merged([
+            DictionaryEntry(term: "Anna", heardAs: ["Ana"]),
+            DictionaryEntry(term: "Kowalczyk", heardAs: []),
+            DictionaryEntry(term: "anna ", heardAs: ["Hannah", "ana"]),
+        ])
+        XCTAssertEqual(merged.map(\.term), ["Anna", "Kowalczyk"])
+        XCTAssertEqual(merged[0].heardAs, ["Ana", "Hannah"])
+    }
+
     func testCleanupHint() {
         XCTAssertEqual(PersonalDictionary.cleanupHint(entries),
                        "The speaker uses these words. Spell them exactly as written here: Claude Code, Kowalczyk, iPhone.")

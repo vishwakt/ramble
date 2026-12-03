@@ -9,6 +9,12 @@ final class TextTidyTests: XCTestCase {
         XCTAssertEqual(TextTidy.apply("Let's meet at 03:30 p.m. or 10:05."), "Let's meet at 3:30 p.m. or 10:05.")
     }
 
+    func testDropsPauseCommaBeforeEndPunctuation() {
+        XCTAssertEqual(TextTidy.apply("Capital of France, ?\n\nThanks."), "Capital of France?\n\nThanks.")
+        XCTAssertEqual(TextTidy.apply("Wait; ! Done, ."), "Wait! Done.")
+        XCTAssertEqual(TextTidy.apply("France?  \n\nThanks."), "France?\n\nThanks.")
+    }
+
     func testPercentSign() {
         XCTAssertEqual(TextTidy.apply("Prices drop 25 percent, or 3.5 Percent."), "Prices drop 25%, or 3.5%.")
         XCTAssertEqual(TextTidy.apply("A big percentage of people"), "A big percentage of people")

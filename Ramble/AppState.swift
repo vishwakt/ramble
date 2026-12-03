@@ -247,7 +247,8 @@ final class AppState: ObservableObject {
             status = .cleaning
             let start = clock.now
             cleaned = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
-            cleaned = PersonalDictionary.apply(dictionary, to: cleaned)  // in case the model changed a spelling back
+            // In case the model changed a spelling back or left stray punctuation.
+            cleaned = TextTidy.apply(PersonalDictionary.apply(dictionary, to: cleaned))
             cleanupMs = (clock.now - start).milliseconds
         }
         return Dictation(raw: raw, cleaned: cleaned, audioSeconds: audioSeconds, speechMs: speechMs, cleanupMs: cleanupMs)

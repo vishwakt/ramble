@@ -7,6 +7,10 @@ enum TextTidy {
         text
             // "France ?" -> "France?"
             .replacingOccurrences(of: #"[ \t]+([?!.,;:])(?=\s|$)"#, with: "$1", options: .regularExpression)
+            // "France, ?" (a pause before a spoken "question mark") -> "France?"
+            .replacingOccurrences(of: #"[,;:][ \t]*([?!.])(?=\s|$)"#, with: "$1", options: .regularExpression)
+            // Trailing spaces at the end of a line.
+            .replacingOccurrences(of: #"[ \t]+(?=\n)"#, with: "", options: .regularExpression)
             // "03:30 p.m." -> "3:30 p.m."
             .replacingOccurrences(of: #"(?<![\d:.])0(\d:\d\d)"#, with: "$1", options: .regularExpression)
             // "25 percent" -> "25%"

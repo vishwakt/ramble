@@ -156,6 +156,7 @@ struct StatsGrid: View {
 }
 
 /// `Ramble --file clip.wav [--speech parakeetV3] [--cleanup <hf-id>|off]` prints one result and exits.
+/// `--cleanup server --server-model qwen3:4b [--server-url http://localhost:11434/v1]` uses Ollama or LM Studio.
 /// `Ramble --lines sentences.txt [--cleanup …]` skips speech and formats each line as if it had been heard.
 /// Used to compare models and to test the pipeline without a microphone.
 enum TestMode {
@@ -165,21 +166,25 @@ enum TestMode {
         }
         if let linesPath = value("--lines") {
             return runLines(linesPath, cleanup: value("--cleanup").map { $0 == "off" ? "" : $0 },
-                            dictionary: value("--dictionary").map { PersonalDictionary.load(from: URL(fileURLWithPath: $0)) })
+                            dictionary: value("--dictionary").map { PersonalDictionary.load(from: URL(fileURLWithPath: $0)) },
+                            server: value("--server-model").map { (url: value("--server-url") ?? "http://localhost:11434/v1", model: $0) })
         }
         let speech = value("--speech").flatMap(SpeechModel.init(rawValue:))
         let cleanup = value("--cleanup").map { $0 == "off" ? "" : $0 }
+        let server = value("--server-model").map { (url: value("--server-url") ?? "http://localhost:11434/v1", model: $0) }
         // Defaults to your own dictionary; pass a JSON file (or a missing path for none) to override.
         let dictionary = value("--dictionary").map { PersonalDictionary.load(from: URL(fileURLWithPath: $0)) }
 
         Task { @MainActor in
             do {
-                let state = AppState(speech: speech, cleanup: cleanup, dictionary: dictionary)
+                let state = AppState(speech: speech, cleanup: cleanup, dictionary: dictionary, server: server)
+                let progress = state.$status.sink { if case .loading(let text) = $0 { print("        \(text)") } }
+                defer { progress.cancel() }
                 try await state.loadAndWait()
                 let samples = try readWAV(path)
                 _ = await state.process(Array(repeating: 0, count: 16_000))  // warm up
                 guard let d = await state.process(samples) else { throw CocoaError(.featureUnsupported) }
-                print("speech:  \(state.speechModel.rawValue)  cleanup: \(state.cleanupModelID.isEmpty ? "off" : state.cleanupModelID)")
+                print("speech:  \(state.speechModel.rawValue)  cleanup: \(state.cleanupDescription)")
                 print(String(format: "[%.1fs audio | speech %d ms | cleanup %@ ms]", d.audioSeconds, d.speechMs,
                              d.cleanupMs.map(String.init) ?? "-"))
                 print("raw:     \(d.raw)")
@@ -192,13 +197,13 @@ enum TestMode {
         }
     }
 
-    static func runLines(_ path: String, cleanup: String?, dictionary: [DictionaryEntry]?) {
+    static func runLines(_ path: String, cleanup: String?, dictionary: [DictionaryEntry]?, server: (url: String, model: String)?) {
         Task { @MainActor in
             do {
-                let state = AppState(cleanup: cleanup, dictionary: dictionary)
+                let state = AppState(cleanup: cleanup, dictionary: dictionary, server: server)
                 try await state.loadCleanerOnly()
                 let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init)
-                print("cleanup: \(state.cleanupModelID.isEmpty ? "off" : state.cleanupModelID)")
+                print("cleanup: \(state.cleanupDescription)")
                 for line in lines where !line.trimmingCharacters(in: .whitespaces).isEmpty {
                     let d = try await state.format(raw: line)
                     print("\nheard:   \(line)\nwritten: \(d.cleaned)   [\(d.cleanupMs.map { "\($0) ms" } ?? "-")]")

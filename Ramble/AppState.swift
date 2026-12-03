@@ -47,6 +47,15 @@ final class AppState: ObservableObject {
     @Published var customCleanupID: String {
         didSet { defaults.set(customCleanupID, forKey: "customCleanupID") }
     }
+    /// Ollama, LM Studio or another OpenAI-compatible server (the "server" cleanup choice).
+    @Published var serverURL: String {
+        didSet { defaults.set(serverURL, forKey: "serverURL") }
+    }
+    @Published var serverModel: String {
+        didSet { defaults.set(serverModel, forKey: "serverModel") }
+    }
+    /// Models downloading right now, by name, with progress from 0 to 1.
+    @Published private(set) var downloads: [String: Double] = [:]
 
     private let defaults = UserDefaults.standard
     private let recorder = Recorder()
@@ -59,17 +68,46 @@ final class AppState: ObservableObject {
     private var gesture = KeyGesture()
     private var gestureTimer: Timer?
     private var vocabularyTask: Task<Void, Never>?
+    private var loadingNames: Set<String> = []
 
-    var cleanupModelID: String {
-        cleanupChoice == CleanupModel.custom.id ? customCleanupID.trimmingCharacters(in: .whitespaces) : cleanupChoice
+    enum CleanerSpec: Equatable {
+        case mlx(String)
+        case server(URL, String)
+    }
+
+    /// The cleanup model to load, or nil for none (Off, or a custom choice not filled in yet).
+    var cleanerSpec: CleanerSpec? {
+        switch cleanupChoice {
+        case "": return nil
+        case CleanupModel.server.id:
+            let model = serverModel.trimmingCharacters(in: .whitespaces)
+            guard let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)), url.host() != nil,
+                  !model.isEmpty else { return nil }
+            return .server(url, model)
+        case CleanupModel.custom.id:
+            let id = customCleanupID.trimmingCharacters(in: .whitespaces)
+            return id.isEmpty ? nil : .mlx(id)
+        default: return .mlx(cleanupChoice)
+        }
+    }
+
+    var cleanupDescription: String {
+        switch cleanerSpec {
+        case nil: "off"
+        case .mlx(let id): id
+        case .server(let url, let model): "\(model) at \(url.absoluteString)"
+        }
     }
 
     /// Overrides are for --file test mode and are not saved.
-    init(speech: SpeechModel? = nil, cleanup: String? = nil, dictionary: [DictionaryEntry]? = nil) {
+    init(speech: SpeechModel? = nil, cleanup: String? = nil, dictionary: [DictionaryEntry]? = nil,
+         server: (url: String, model: String)? = nil) {
         self.dictionary = PersonalDictionary.merged(dictionary ?? PersonalDictionary.load())
         speechModel = speech ?? SpeechModel(rawValue: defaults.string(forKey: "speechModel") ?? "") ?? .parakeetV3
         cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.all[1].id
         customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""
+        serverURL = server?.url ?? defaults.string(forKey: "serverURL") ?? "http://localhost:11434/v1"
+        serverModel = server?.model ?? defaults.string(forKey: "serverModel") ?? ""
         hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .rightOption
     }
 
@@ -139,7 +177,9 @@ final class AppState: ObservableObject {
         status = .loading("Loading \(model.name)…")
         Task {
             do {
-                let t = try await makeTranscriber(model)
+                let t = try await withDownload(model.name, sizeGB: model.sizeGB) {
+                    try await makeTranscriber(model, progress: $0)
+                }
                 guard model == speechModel else { return }  // selection changed while loading
                 try? await t.setVocabulary(dictionary)
                 transcriber = t
@@ -151,19 +191,56 @@ final class AppState: ObservableObject {
     }
 
     func loadCleaner() {
-        let id = cleanupModelID
         cleaner = nil
-        guard !id.isEmpty, id != CleanupModel.custom.id else { refreshReady(); return }
-        status = .loading("Loading \(id.split(separator: "/").last ?? "")…")
+        guard let spec = cleanerSpec else { refreshReady(); return }
         Task {
             do {
-                let c = try await Cleaner(modelID: id)
-                guard id == cleanupModelID else { return }
+                let c = try await makeCleaner(spec)
+                guard spec == cleanerSpec else { return }  // selection changed while loading
                 cleaner = c
                 refreshReady()
             } catch {
+                guard spec == cleanerSpec else { return }
                 status = .error("Cleanup model failed: \(error.localizedDescription)")
             }
+        }
+    }
+
+    private func makeCleaner(_ spec: CleanerSpec) async throws -> Cleaner {
+        switch spec {
+        case .mlx(let id):
+            let known = CleanupModel.all.first { $0.id == id }
+            return try await withDownload(known?.name ?? String(id.split(separator: "/").last ?? ""), sizeGB: known?.sizeGB) {
+                try await MLXCleaner(modelID: id, progress: $0)
+            }
+        case .server(let url, let model):
+            status = .loading("Connecting to \(model)…")
+            return try await ServerCleaner(baseURL: url, model: model)
+        }
+    }
+
+    /// Runs a model load, showing download progress in the status and in Settings.
+    private func withDownload<T>(_ name: String, sizeGB: Double?, _ load: (@escaping DownloadProgress) async throws -> T) async throws -> T {
+        loadingNames.insert(name)
+        defer {
+            loadingNames.remove(name)
+            downloads[name] = nil
+        }
+        status = .loading("Loading \(name)…")
+        return try await load { [weak self] fraction in
+            Task { @MainActor in self?.reportDownload(name, sizeGB: sizeGB, fraction: fraction) }
+        }
+    }
+
+    private func reportDownload(_ name: String, sizeGB: Double?, fraction: Double) {
+        guard loadingNames.contains(name) else { return }  // a late update after the load finished
+        let percent = Int(fraction * 100)
+        if let old = downloads[name], percent <= Int(old * 100) { return }  // only ever move forward
+        downloads[name] = fraction
+        if percent >= 100 {
+            status = .loading("Preparing \(name)…")
+        } else {
+            status = .loading("Downloading \(name): \(percent)%" + (sizeGB.map { String(format: " of %.1f GB", $0) } ?? ""))
         }
     }
 
@@ -178,7 +255,7 @@ final class AppState: ObservableObject {
     }
 
     private func refreshReady() {
-        let cleanerPending = !cleanupModelID.isEmpty && cleanupChoice != CleanupModel.custom.id && cleaner == nil
+        let cleanerPending = cleanerSpec != nil && cleaner == nil
         if transcriber != nil && !cleanerPending { status = .ready }
     }
 
@@ -259,17 +336,18 @@ final class AppState: ObservableObject {
 
     /// Loads only the cleanup model (for --lines test mode, which skips speech).
     func loadCleanerOnly() async throws {
-        let id = cleanupModelID
-        cleaner = id.isEmpty ? nil : try await Cleaner(modelID: id)
+        cleaner = nil
+        if let spec = cleanerSpec { cleaner = try await makeCleaner(spec) }
     }
 
     /// Loads the selected models and waits until both are ready (for --file test mode).
     func loadAndWait() async throws {
-        let t = try await makeTranscriber(speechModel)
+        let model = speechModel
+        let t = try await withDownload(model.name, sizeGB: model.sizeGB) { try await makeTranscriber(model, progress: $0) }
         try await t.setVocabulary(dictionary)
         transcriber = t
-        let id = cleanupModelID
-        cleaner = id.isEmpty ? nil : try await Cleaner(modelID: id)
+        cleaner = nil
+        if let spec = cleanerSpec { cleaner = try await makeCleaner(spec) }
         status = .ready
     }
 }

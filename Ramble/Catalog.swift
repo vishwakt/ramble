@@ -24,6 +24,15 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Approximate download size.
+    var sizeGB: Double {
+        switch self {
+        case .parakeetV3, .parakeetV2: 0.5
+        case .whisperTurbo: 0.6
+        case .whisperSmallEn: 0.2
+        }
+    }
+
     /// WhisperKit model folder in argmaxinc/whisperkit-coreml.
     var whisperKitName: String? {
         switch self {
@@ -39,20 +48,24 @@ struct CleanupModel: Identifiable, Hashable {
     let id: String  // Hugging Face repo id, or "" for Off, or "custom"
     let name: String
     let detail: String
+    var sizeGB: Double? = nil
 
     static let off = CleanupModel(id: "", name: "Off (raw transcript)", detail: "Fastest. Pastes exactly what was heard.")
     static let custom = CleanupModel(id: "custom", name: "Custom Hugging Face model…", detail: "Any mlx-community instruct model.")
+    static let server = CleanupModel(id: "server", name: "Ollama or LM Studio…",
+                                     detail: "A model you already run in Ollama, LM Studio or another OpenAI-compatible server.")
 
     static let all: [CleanupModel] = [
         off,
         CleanupModel(id: "mlx-community/Qwen3-4B-Instruct-2507-4bit", name: "Qwen3 4B Instruct",
-                     detail: "Alibaba · Apache 2.0 · ~2.1 GB · best quality, recommended"),
+                     detail: "Alibaba · Apache 2.0 · ~2.1 GB · best quality, recommended", sizeGB: 2.1),
         CleanupModel(id: "mlx-community/Llama-3.2-3B-Instruct-4bit", name: "Llama 3.2 3B Instruct",
-                     detail: "Meta · Llama license · ~1.7 GB"),
+                     detail: "Meta · Llama license · ~1.7 GB", sizeGB: 1.7),
         CleanupModel(id: "mlx-community/gemma-4-e2b-it-4bit", name: "Gemma 4 E2B",
-                     detail: "Google · Gemma license · ~3.3 GB · fast"),
+                     detail: "Google · Gemma license · ~3.3 GB · fast", sizeGB: 3.3),
         CleanupModel(id: "mlx-community/Qwen2.5-1.5B-Instruct-4bit", name: "Qwen2.5 1.5B Instruct",
-                     detail: "Alibaba · Apache 2.0 · ~0.8 GB · fastest, may drop words"),
+                     detail: "Alibaba · Apache 2.0 · ~0.8 GB · fastest, may drop words", sizeGB: 0.8),
+        server,
         custom,
     ]
 }

@@ -4,6 +4,8 @@ struct SettingsView: View {
     @EnvironmentObject var state: AppState
     @State private var launchAtLogin = LaunchAtLogin.isOn
     @State private var launchError: String?
+    @State private var serverModels: [String] = []
+    @State private var serverMessage: String?
 
     var body: some View {
         Form {
@@ -32,13 +34,30 @@ struct SettingsView: View {
             }
 
             Section("Models") {
+                ForEach(state.downloads.keys.sorted(), id: \.self) { name in
+                    let fraction = state.downloads[name] ?? 0
+                    ProgressView(value: fraction) {
+                        Text(fraction >= 1 ? "Preparing \(name)…" : "Downloading \(name)")
+                    } currentValueLabel: {
+                        Text("\(Int(fraction * 100))%")
+                    }
+                }
+                if case .error(let message) = state.status {
+                    Text(message).font(.caption).foregroundStyle(.red)
+                }
+
                 Picker("Speech", selection: $state.speechModel) {
-                    ForEach(SpeechModel.allCases) { Text($0.name).tag($0) }
+                    ForEach(SpeechModel.allCases) { model in
+                        Text(model.name + (model.isDownloaded ? "" : String(format: "  (%.1f GB download)", model.sizeGB)))
+                            .tag(model)
+                    }
                 }
                 Text(state.speechModel.detail).font(.caption).foregroundStyle(.secondary)
 
                 Picker("Cleanup", selection: $state.cleanupChoice) {
-                    ForEach(CleanupModel.all) { Text($0.name).tag($0.id) }
+                    ForEach(CleanupModel.all) { model in
+                        Text(model.name + downloadNote(model)).tag(model.id)
+                    }
                 }
                 Text(CleanupModel.all.first { $0.id == state.cleanupChoice }?.detail ?? "")
                     .font(.caption).foregroundStyle(.secondary)
@@ -46,6 +65,9 @@ struct SettingsView: View {
                     TextField("Model", text: $state.customCleanupID, prompt: Text("mlx-community/Model-Name-4bit"))
                         .onSubmit { state.loadCleaner() }
                     Text("Press Return to load.").font(.caption).foregroundStyle(.secondary)
+                }
+                if state.cleanupChoice == CleanupModel.server.id {
+                    serverSettings
                 }
             }
 
@@ -60,5 +82,52 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        .task(id: state.cleanupChoice) {
+            if state.cleanupChoice == CleanupModel.server.id { await refreshServerModels() }
+        }
+    }
+
+    private func downloadNote(_ model: CleanupModel) -> String {
+        guard let size = model.sizeGB, !HuggingFaceCache.hasModel(model.id) else { return "" }
+        return String(format: "  (%.1f GB download)", size)
+    }
+
+    @ViewBuilder private var serverSettings: some View {
+        TextField("Server", text: $state.serverURL, prompt: Text("http://localhost:11434/v1"))
+            .onSubmit { Task { await refreshServerModels() } }
+        Text("Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1")
+            .font(.caption).foregroundStyle(.secondary)
+        if !ServerCleaner.isLocal(URL(string: state.serverURL)) {
+            Text("This server is not on your Mac. What you dictate will be sent to it.")
+                .font(.caption).foregroundStyle(.orange)
+        }
+        HStack {
+            Picker("Model", selection: $state.serverModel) {
+                if state.serverModel.isEmpty { Text("Choose…").tag("") }
+                ForEach(Array(Set(serverModels + [state.serverModel]).filter { !$0.isEmpty }).sorted(), id: \.self) {
+                    Text($0).tag($0)
+                }
+            }
+            Button("Refresh") { Task { await refreshServerModels() } }
+        }
+        .onChange(of: state.serverModel) { state.loadCleaner() }
+        if let serverMessage {
+            Text(serverMessage).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func refreshServerModels() async {
+        guard let url = URL(string: state.serverURL.trimmingCharacters(in: .whitespaces)), url.host() != nil else {
+            serverMessage = "Enter the server's address, for example http://localhost:11434/v1"
+            return
+        }
+        do {
+            serverModels = try await ServerCleaner.models(at: url)
+            serverMessage = serverModels.isEmpty ? "No models found. Pull one in Ollama or load one in LM Studio first." : nil
+            if state.serverModel.isEmpty, let first = serverModels.first { state.serverModel = first }
+        } catch {
+            serverModels = []
+            serverMessage = error.localizedDescription
+        }
     }
 }

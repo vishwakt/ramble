@@ -8,7 +8,7 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 
 - **Hold-to-talk in any app.** Hold Right ⌥ Option, speak, release. The text is pasted where your cursor is.
 - **Hands-free for longer thoughts.** Double-tap Right ⌥ to keep listening without holding the key. Tap it once more to finish.
-- **Your choice of key.** Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command or Right ⌃ Control.
+- **Your choice of key.** Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command, or Right ⌃ Control on external keyboards (MacBooks don't have one).
 - **See that it is listening.** A small pill at the bottom of the screen shows your voice level while Ramble listens, and its progress while it transcribes.
 - **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
@@ -83,6 +83,13 @@ To use a different key, pick it under **Hotkey** in Settings. If you choose **fn
 | Gemma 4 E2B | Gemma | ~3.3 GB |
 | Qwen2.5 1.5B Instruct | Apache 2.0 | ~0.8 GB |
 | Custom | any `mlx-community` instruct model | |
+| Ollama or LM Studio | any model you already run there | none, uses your server |
+
+Models download the first time you choose them. Settings shows each model's download size before you pick it, and a progress bar while it downloads. They are stored in `~/.cache/huggingface` (cleanup), `~/Library/Application Support/FluidAudio` (Parakeet) and `~/Library/Application Support/Ramble/whisperkit` (Whisper).
+
+### Use a model from Ollama or LM Studio
+
+If you already run local models, Ramble can use them for cleanup instead of downloading its own copy. In Settings, set Cleanup to **Ollama or LM Studio…**, enter the server address (`http://localhost:11434/v1` for Ollama, `http://localhost:1234/v1` for LM Studio), and pick a model. Any server with an OpenAI-compatible chat API works. Instruct models work best; if a reasoning model thinks out loud, Ramble keeps only its answer.
 
 ### Early measurements
 
@@ -124,7 +131,7 @@ The app binary has a test mode that runs one audio file through the pipeline and
   --speech parakeetV2 --cleanup mlx-community/Llama-3.2-3B-Instruct-4bit
 ```
 
-`--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id or `off`. Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
+`--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
 
 To test formatting without speaking, put one sentence per line in a text file, written as it would be heard, and run:
 
@@ -149,6 +156,7 @@ Your clipboard is restored right after the paste.
 
 - Audio is recorded only while you hold the key, and is kept in memory only.
 - Transcription and cleanup run locally. The only network traffic is the one-time model download from Hugging Face.
+- If you point cleanup at an Ollama or LM Studio server on another computer, your transcripts are sent to that server. Settings warns you when the address is not this Mac.
 - Ramble collects no analytics. Your stats are counts only (date, word count, recording length), stored in `~/Library/Application Support/Ramble/stats.json`. The words themselves are never saved.
 - Time saved assumes a typing speed of 40 words per minute.
 

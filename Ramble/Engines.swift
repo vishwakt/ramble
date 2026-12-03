@@ -8,6 +8,9 @@ import Tokenizers
 import WhisperKit
 
 /// Turns 16 kHz mono Float samples into text.
+/// Download progress, 0 to 1. Called off the main thread.
+typealias DownloadProgress = @Sendable (Double) -> Void
+
 protocol Transcriber: Sendable {
     func transcribe(_ samples: [Float]) async throws -> String
     /// Biases recognition toward the user's dictionary words.
@@ -19,8 +22,15 @@ actor ParakeetTranscriber: Transcriber {
     private var ctcModels: CtcModels?
     private var boosting: VocabularyBoostingSession?
 
-    init(version: AsrModelVersion) async throws {
-        let models = try await AsrModels.downloadAndLoad(version: version)
+    init(version: AsrModelVersion, progress: DownloadProgress?) async throws {
+        // FluidAudio counts downloading as the first half of its progress and compiling as the second.
+        let models = try await AsrModels.downloadAndLoad(version: version, progressHandler: { p in
+            switch p.phase {
+            case .downloading: progress?(min(1, p.fractionCompleted * 2))
+            case .compiling: progress?(1)
+            case .listing: break
+            }
+        })
         asr = AsrManager(config: .default)
         try await asr.loadModels(models)
     }
@@ -48,10 +58,21 @@ actor WhisperTranscriber: Transcriber {
     private let pipe: WhisperKit
     private var options: DecodingOptions?
 
-    init(model: String) async throws {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Ramble/whisperkit")
-        pipe = try await WhisperKit(WhisperKitConfig(model: model, downloadBase: base, verbose: false))
+    static let downloadBase = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Ramble/whisperkit")
+
+    static func localFolder(_ model: String) -> URL {
+        downloadBase.appendingPathComponent("models/argmaxinc/whisperkit-coreml/\(model)")
+    }
+
+    init(model: String, progress: DownloadProgress?) async throws {
+        var folder = Self.localFolder(model)
+        if !FileManager.default.fileExists(atPath: folder.path) {
+            folder = try await WhisperKit.download(variant: model, downloadBase: Self.downloadBase,
+                                                   progressCallback: { progress?($0.fractionCompleted) })
+        }
+        pipe = try await WhisperKit(WhisperKitConfig(model: model, downloadBase: Self.downloadBase,
+                                                     modelFolder: folder.path, verbose: false, download: false))
     }
 
     func transcribe(_ samples: [Float]) async throws -> String {
@@ -70,11 +91,36 @@ actor WhisperTranscriber: Transcriber {
     }
 }
 
-func makeTranscriber(_ model: SpeechModel) async throws -> Transcriber {
+func makeTranscriber(_ model: SpeechModel, progress: DownloadProgress? = nil) async throws -> Transcriber {
     switch model {
-    case .parakeetV3: try await ParakeetTranscriber(version: .v3)
-    case .parakeetV2: try await ParakeetTranscriber(version: .v2)
-    case .whisperTurbo, .whisperSmallEn: try await WhisperTranscriber(model: model.whisperKitName!)
+    case .parakeetV3: try await ParakeetTranscriber(version: .v3, progress: progress)
+    case .parakeetV2: try await ParakeetTranscriber(version: .v2, progress: progress)
+    case .whisperTurbo, .whisperSmallEn: try await WhisperTranscriber(model: model.whisperKitName!, progress: progress)
+    }
+}
+
+extension SpeechModel {
+    /// Whether the model is already on disk, so choosing it starts without a download.
+    var isDownloaded: Bool {
+        switch self {
+        case .parakeetV3: AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v3), version: .v3)
+        case .parakeetV2: AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v2), version: .v2)
+        case .whisperTurbo, .whisperSmallEn:
+            FileManager.default.fileExists(atPath: WhisperTranscriber.localFolder(whisperKitName!).path)
+        }
+    }
+}
+
+enum HuggingFaceCache {
+    /// True if a snapshot of the repo with weights is in the shared Hugging Face cache (~/.cache/huggingface).
+    static func hasModel(_ repoID: String) -> Bool {
+        let snapshots = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".cache/huggingface/hub/models--\(repoID.replacingOccurrences(of: "/", with: "--"))/snapshots")
+        let fm = FileManager.default
+        return ((try? fm.contentsOfDirectory(atPath: snapshots.path)) ?? []).contains { snapshot in
+            ((try? fm.contentsOfDirectory(atPath: snapshots.appendingPathComponent(snapshot).path)) ?? [])
+                .contains { $0.hasSuffix(".safetensors") }
+        }
     }
 }
 
@@ -86,14 +132,31 @@ enum SpokenForm {
     }
 }
 
-/// Rewrites a raw transcript with a local LLM.
-final class Cleaner: Sendable {
+/// Rewrites a raw transcript: punctuation, fillers, formatting.
+protocol Cleaner: Sendable {
+    func clean(_ text: String, hint: String?) async throws -> String
+}
+
+extension Cleaner {
+    func clean(_ text: String) async throws -> String { try await clean(text, hint: nil) }
+
+    static func instructions(hint: String?) -> String {
+        [Prompt.cleanup, hint].compactMap { $0 }.joined(separator: "\n\n")
+    }
+
+    static func maxTokens(for text: String) -> Int { text.split(separator: " ").count * 3 + 50 }
+}
+
+/// Runs an open-weight LLM on this Mac with MLX.
+final class MLXCleaner: Cleaner {
     let modelID: String
     private let container: ModelContainer
 
-    init(modelID: String) async throws {
+    init(modelID: String, progress: DownloadProgress? = nil) async throws {
         self.modelID = modelID
-        container = try await #huggingFaceLoadModelContainer(configuration: ModelConfiguration(id: modelID))
+        container = try await #huggingFaceLoadModelContainer(
+            configuration: ModelConfiguration(id: modelID),
+            progress: LoadProgressHandlers(download: { progress?($0.fractionCompleted) }))
         _ = try await clean("um hello there")  // compile GPU kernels now, not on the first dictation
     }
 
@@ -101,12 +164,77 @@ final class Cleaner: Sendable {
         // A fresh session per dictation so earlier dictations never leak into the next one.
         let session = ChatSession(
             container,
-            instructions: [Prompt.cleanup, hint].compactMap { $0 }.joined(separator: "\n\n"),
-            generateParameters: GenerateParameters(
-                maxTokens: text.split(separator: " ").count * 3 + 50, temperature: 0),
+            instructions: Self.instructions(hint: hint),
+            generateParameters: GenerateParameters(maxTokens: Self.maxTokens(for: text), temperature: 0),
             additionalContext: ["enable_thinking": false]  // Qwen3 hybrid models: answer directly
         )
         let out = try await session.respond(to: "<transcript>\n\(text)\n</transcript>")
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+}
+
+/// Uses a model the user already runs in Ollama, LM Studio or any server with an
+/// OpenAI-compatible chat API. Text goes wherever the URL points, so Settings warns when it is not this Mac.
+final class ServerCleaner: Cleaner {
+    let baseURL: URL
+    let model: String
+
+    init(baseURL: URL, model: String) async throws {
+        self.baseURL = baseURL
+        self.model = model
+        _ = try await clean("um hello there")  // checks the connection and has the server load the model
+    }
+
+    func clean(_ text: String, hint: String?) async throws -> String {
+        let body: [String: Any] = [
+            "model": model, "temperature": 0, "stream": false, "max_tokens": Self.maxTokens(for: text),
+            "messages": [
+                ["role": "system", "content": Self.instructions(hint: hint)],
+                ["role": "user", "content": "<transcript>\n\(text)\n</transcript>"],
+            ],
+        ]
+        var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"), timeoutInterval: 120)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let json = try await Self.send(request)
+        guard let choices = json["choices"] as? [[String: Any]],
+              let message = choices.first?["message"] as? [String: Any],
+              let content = message["content"] as? String
+        else { throw ServerError("The server's reply had no text.") }
+        // Reasoning models may think out loud first; keep only the answer.
+        return content.replacingOccurrences(of: #"<think>[\s\S]*?</think>"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Model names the server offers, for the Settings picker.
+    static func models(at baseURL: URL) async throws -> [String] {
+        let json = try await send(URLRequest(url: baseURL.appendingPathComponent("models"), timeoutInterval: 5))
+        return ((json["data"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }.sorted()
+    }
+
+    private static func send(_ request: URLRequest) async throws -> [String: Any] {
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw ServerError("Can't reach \(request.url?.host() ?? "the server"). Is Ollama or LM Studio running?")
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            let detail = ((json["error"] as? [String: Any])?["message"] as? String) ?? (json["error"] as? String)
+            throw ServerError(detail ?? "The server returned an error.")
+        }
+        return json
+    }
+
+    /// True when the URL points at this Mac, so dictated text never leaves it.
+    static func isLocal(_ url: URL?) -> Bool {
+        ["localhost", "127.0.0.1", "::1"].contains(url?.host() ?? "")
+    }
+}
+
+struct ServerError: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
 }

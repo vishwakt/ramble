@@ -34,7 +34,7 @@ enum HotkeyKey: String, CaseIterable, Identifiable {
         case .rightOption: "Right ⌥ Option"
         case .fn: "fn / 🌐 Globe"
         case .rightCommand: "Right ⌘ Command"
-        case .rightControl: "Right ⌃ Control"
+        case .rightControl: "Right ⌃ Control (external keyboards)"
         }
     }
 

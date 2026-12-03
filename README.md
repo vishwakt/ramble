@@ -8,6 +8,7 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 
 - **Hold-to-talk in any app.** Hold Right ⌥ Option, speak, release. The text is pasted where your cursor is.
 - **Hands-free for longer thoughts.** Double-tap Right ⌥ to keep listening without holding the key. Tap it once more to finish.
+- **Your choice of key.** Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command or Right ⌃ Control.
 - **See that it is listening.** A small pill at the bottom of the screen shows your voice level while Ramble listens, and its progress while it transcribes.
 - **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
@@ -58,6 +59,8 @@ xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS
 | Double-tap Right ⌥ | Starts hands-free recording |
 | Tap Right ⌥ (while hands-free) | Stops, then pastes |
 | A single quick tap | Ignored |
+
+To use a different key, pick it under **Hotkey** in the menu. If you choose **fn**, also set System Settings > Keyboard > "Press 🌐 key to" to **Do Nothing**, so macOS does not open the emoji picker or switch input sources, and make sure no other dictation app is using fn.
 
 ## Models
 

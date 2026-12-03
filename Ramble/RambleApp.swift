@@ -78,6 +78,16 @@ struct MenuView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
+                Picker("Hotkey", selection: $state.hotkeyKey) {
+                    ForEach(HotkeyKey.allCases) { Text($0.name).tag($0) }
+                }
+                if state.hotkeyKey == .fn {
+                    Text("Set System Settings > Keyboard > \"Press 🌐 key to\" to Do Nothing, and turn off fn in other dictation apps.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
                 Picker("Speech", selection: $state.speechModel) {
                     ForEach(SpeechModel.allCases) { Text($0.name).tag($0) }
                 }
@@ -128,7 +138,8 @@ struct MenuView: View {
 
             Divider()
             HStack {
-                Text("Hold Right ⌥ to talk · double-tap for hands-free").font(.caption).foregroundStyle(.secondary)
+                Text("Hold \(state.hotkeyKey.shortName) to talk · double-tap for hands-free")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }

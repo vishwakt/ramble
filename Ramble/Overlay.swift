@@ -55,7 +55,7 @@ struct OverlayView: View {
 
     private var label: String {
         switch state.status {
-        case .recording: state.handsFree ? "Hands-free · tap ⌥ to finish" : "Listening"
+        case .recording: state.handsFree ? "Hands-free · tap \(state.hotkeyKey.shortName) to finish" : "Listening"
         case .transcribing: "Transcribing…"
         case .cleaning: "Cleaning up…"
         default: ""

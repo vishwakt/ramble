@@ -59,7 +59,7 @@ targets:
     type: bundle.unit-test
     platform: macOS
     # Not hosted in the app: the pure logic files are compiled straight into the tests.
-    sources: [Tests, Ramble/KeyGesture.swift, Ramble/Stats.swift, Ramble/Dictionary.swift]
+    sources: [Tests, Ramble/KeyGesture.swift, Ramble/Stats.swift, Ramble/Dictionary.swift, Ramble/HotkeyKey.swift]
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

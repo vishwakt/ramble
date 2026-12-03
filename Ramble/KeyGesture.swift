@@ -1,6 +1,6 @@
 import Foundation
 
-/// Turns Right Option presses and releases into recording actions.
+/// Turns hotkey presses and releases into recording actions.
 ///
 /// - Hold, then release: record while held, then transcribe.
 /// - Double-tap: keep recording hands-free; the next press stops and transcribes.

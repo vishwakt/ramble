@@ -44,16 +44,15 @@ final class Recorder {
     }
 }
 
-/// Calls back when the Right Option key goes down and up, in any app.
+/// Calls back when the chosen hotkey goes down and up, in any app.
 final class HotkeyMonitor {
     private var monitors: [Any] = []
     private var isDown = false
-    private static let rightOptionMask: UInt = 0x40  // NX_DEVICERALTKEYMASK
 
-    init(onPress: @escaping () -> Void, onRelease: @escaping () -> Void) {
+    init(key: HotkeyKey, onPress: @escaping () -> Void, onRelease: @escaping () -> Void) {
         let handler: (NSEvent) -> Void = { [weak self] event in
-            guard let self, event.keyCode == kVK_RightOption else { return }
-            let down = event.modifierFlags.rawValue & Self.rightOptionMask != 0
+            guard let self, event.keyCode == key.keyCode else { return }
+            let down = key.isDown(flags: event.modifierFlags.rawValue)
             guard down != self.isDown else { return }
             self.isDown = down
             down ? onPress() : onRelease()

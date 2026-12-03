@@ -36,6 +36,14 @@ final class AppState: ObservableObject {
     @Published var cleanupChoice: String {
         didSet { defaults.set(cleanupChoice, forKey: "cleanupChoice"); loadCleaner() }
     }
+    @Published var hotkeyKey: HotkeyKey {
+        didSet {
+            defaults.set(hotkeyKey.rawValue, forKey: "hotkeyKey")
+            cancelRecording()
+            gesture.reset()
+            if hotkey != nil { installHotkey() }  // only once the interactive app is running
+        }
+    }
     @Published var customCleanupID: String {
         didSet { defaults.set(customCleanupID, forKey: "customCleanupID") }
     }
@@ -61,6 +69,7 @@ final class AppState: ObservableObject {
         speechModel = speech ?? SpeechModel(rawValue: defaults.string(forKey: "speechModel") ?? "") ?? .parakeetV3
         cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.all[1].id
         customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""
+        hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .rightOption
     }
 
     /// Hotkey, permissions and models. Not called in --file test mode.
@@ -86,7 +95,9 @@ final class AppState: ObservableObject {
     }
 
     private func installHotkey() {
+        hotkey = nil  // remove the old monitors before adding new ones
         hotkey = HotkeyMonitor(
+            key: hotkeyKey,
             onPress: { [weak self] in self?.handle(self?.gesture.press(at: Self.now)) },
             onRelease: { [weak self] in self?.handle(self?.gesture.release(at: Self.now)) })
     }

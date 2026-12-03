@@ -13,6 +13,7 @@ final class TextTidyTests: XCTestCase {
         XCTAssertEqual(TextTidy.apply("Capital of France, ?\n\nThanks."), "Capital of France?\n\nThanks.")
         XCTAssertEqual(TextTidy.apply("Wait; ! Done, ."), "Wait! Done.")
         XCTAssertEqual(TextTidy.apply("France?  \n\nThanks."), "France?\n\nThanks.")
+        XCTAssertEqual(TextTidy.apply("France, ?. New paragraph."), "France? New paragraph.")
     }
 
     func testPercentSign() {

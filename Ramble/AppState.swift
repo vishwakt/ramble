@@ -55,6 +55,7 @@ final class AppState: ObservableObject {
     private var cleaner: Cleaner?
     private var permissionTimer: Timer?
     private var overlay: OverlayController?
+    private var statusItem: StatusItemController?
     private var gesture = KeyGesture()
     private var gestureTimer: Timer?
     private var vocabularyTask: Task<Void, Never>?
@@ -76,6 +77,8 @@ final class AppState: ObservableObject {
     func startInteractive() {
         records = Stats.load()
         overlay = OverlayController(state: self)
+        statusItem = StatusItemController(state: self)
+        LaunchAtLogin.enableOnFirstRun()
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.audioLevel = level }
         }

@@ -1,6 +1,25 @@
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
+import ServiceManagement
+
+/// Opens Ramble when the user logs in, using the system's Login Items.
+enum LaunchAtLogin {
+    static var isOn: Bool { SMAppService.mainApp.status == .enabled }
+
+    static func set(_ on: Bool) throws {
+        if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    }
+
+    /// On by default: turned on once, the first time Ramble runs from /Applications.
+    /// After that the user's choice in Settings (or System Settings) stands.
+    static func enableOnFirstRun() {
+        let key = "launchAtLoginConfigured"
+        guard !UserDefaults.standard.bool(forKey: key), Bundle.main.bundlePath.hasPrefix("/Applications/") else { return }
+        try? SMAppService.mainApp.register()
+        UserDefaults.standard.set(true, forKey: key)
+    }
+}
 
 /// Records the default microphone as 16 kHz mono Float samples.
 final class Recorder {

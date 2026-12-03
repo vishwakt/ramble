@@ -15,6 +15,7 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.
 - **Pick your cleanup model, or none.** An open-weight LLM removes "um"s, false starts and self-corrections ("at 3, no wait, at 4" becomes "at 4"), fixes punctuation, and turns "question mark" into `?`. Choose Qwen3, Llama 3.2, Gemma 4, Qwen2.5, any MLX model from Hugging Face, or turn cleanup off.
 - **Numbers the way you type them.** "Ninety-nine dollars" becomes $99, "three thirty pm" becomes 3:30 PM, "twenty five percent" becomes 25%, and "read slash write" becomes read/write. Amounts are converted even with cleanup off; slashes and spoken commands like "new paragraph" need cleanup.
+- **Starts with your Mac.** Ramble opens when you log in. Turn this off in Settings.
 - **Fast.** About 1 second from releasing the key to pasted text on an M-series Mac with the default models.
 
 ## Requirements
@@ -51,7 +52,7 @@ xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS
 
 ## First run
 
-1. A waveform icon appears in the menu bar. Click it to choose models.
+1. A waveform icon appears in the menu bar. Click it for your stats and last dictation. Right-click it (or click the gear) for **Settings**, where you choose the hotkey and models.
 2. Allow **Microphone** access when asked.
 3. Allow **Accessibility** access (System Settings > Privacy & Security > Accessibility > Ramble). Ramble needs it to see the hotkey in other apps and to paste for you.
 4. Wait for the status to say **Ready** (the first launch downloads the models), then hold Right Option and talk.
@@ -63,7 +64,7 @@ xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS
 | Tap Right ⌥ (while hands-free) | Stops, then pastes |
 | A single quick tap | Ignored |
 
-To use a different key, pick it under **Hotkey** in the menu. If you choose **fn**, also set System Settings > Keyboard > "Press 🌐 key to" to **Do Nothing**, so macOS does not open the emoji picker or switch input sources, and make sure no other dictation app is using fn.
+To use a different key, pick it under **Hotkey** in Settings. If you choose **fn**, also set System Settings > Keyboard > "Press 🌐 key to" to **Do Nothing**, so macOS does not open the emoji picker or switch input sources, and make sure no other dictation app is using fn.
 
 ## Models
 

@@ -5,6 +5,8 @@ import Foundation
 enum TextTidy {
     static func apply(_ text: String) -> String {
         text
+            // "France?." -> "France?" (a spoken "question mark" followed by the model's own period)
+            .replacingOccurrences(of: #"([?!])\.(?=\s|$)"#, with: "$1", options: .regularExpression)
             // "France ?" -> "France?"
             .replacingOccurrences(of: #"[ \t]+([?!.,;:])(?=\s|$)"#, with: "$1", options: .regularExpression)
             // "France, ?" (a pause before a spoken "question mark") -> "France?"

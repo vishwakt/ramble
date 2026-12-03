@@ -18,23 +18,16 @@ struct RambleApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuView().environmentObject(state)
-        } label: {
-            Image(systemName: state.menuIcon)
+        // The menu bar icon and windows are AppKit (see StatusItem.swift), so the icon can have a right-click menu.
+        Settings {
+            SettingsView().environmentObject(state)
         }
-        .menuBarExtraStyle(.window)
-
-        Window("Ramble Dictionary", id: "dictionary") {
-            DictionaryView().environmentObject(state)
-        }
-        .windowResizability(.contentMinSize)
     }
 }
 
-extension AppState {
-    var menuIcon: String {
-        switch status {
+extension AppState.Status {
+    var icon: String {
+        switch self {
         case .ready: "waveform"
         case .recording: "mic.fill"
         case .transcribing, .cleaning: "ellipsis.circle"
@@ -42,7 +35,9 @@ extension AppState {
         case .error: "exclamationmark.triangle"
         }
     }
+}
 
+extension AppState {
     var statusText: String {
         switch status {
         case .ready: "Ready"
@@ -57,7 +52,6 @@ extension AppState {
 
 struct MenuView: View {
     @EnvironmentObject var state: AppState
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -77,46 +71,12 @@ struct MenuView: View {
                 .background(.yellow.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Picker("Hotkey", selection: $state.hotkeyKey) {
-                    ForEach(HotkeyKey.allCases) { Text($0.name).tag($0) }
-                }
-                if state.hotkeyKey == .fn {
-                    Text("Set System Settings > Keyboard > \"Press 🌐 key to\" to Do Nothing, and turn off fn in other dictation apps.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Picker("Speech", selection: $state.speechModel) {
-                    ForEach(SpeechModel.allCases) { Text($0.name).tag($0) }
-                }
-                Text(state.speechModel.detail).font(.caption).foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Picker("Cleanup", selection: $state.cleanupChoice) {
-                    ForEach(CleanupModel.all) { Text($0.name).tag($0.id) }
-                }
-                Text(CleanupModel.all.first { $0.id == state.cleanupChoice }?.detail ?? "")
-                    .font(.caption).foregroundStyle(.secondary)
-                if state.cleanupChoice == CleanupModel.custom.id {
-                    TextField("mlx-community/Model-Name-4bit", text: $state.customCleanupID)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { state.loadCleaner() }
-                    Text("Press Return to load.").font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-
             HStack {
                 Text("Dictionary").font(.callout)
                 Text(state.dictionary.isEmpty ? "empty" : "\(state.dictionary.count) words")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Edit…") {
-                    NSApp.activate(ignoringOtherApps: true)  // a menu-bar app has to bring itself forward
-                    openWindow(id: "dictionary")
-                }
+                Button("Edit…") { Windows.showDictionary(state) }
             }
 
             if !state.records.isEmpty {
@@ -141,6 +101,13 @@ struct MenuView: View {
                 Text("Hold \(state.hotkeyKey.shortName) to talk · double-tap for hands-free")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                Button {
+                    Windows.showSettings(state)
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(.borderless)
+                .help("Settings (or right-click the menu bar icon)")
                 Button("Quit") { NSApp.terminate(nil) }
             }
         }

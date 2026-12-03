@@ -7,7 +7,7 @@ struct RambleApp: App {
 
     init() {
         let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--file"), i + 1 < args.count {
+        if let i = args.firstIndex(where: { $0 == "--file" || $0 == "--lines" }), i + 1 < args.count {
             _state = StateObject(wrappedValue: AppState())
             TestMode.run(path: args[i + 1], args: args)
         } else {
@@ -189,11 +189,16 @@ struct StatsGrid: View {
 }
 
 /// `Ramble --file clip.wav [--speech parakeetV3] [--cleanup <hf-id>|off]` prints one result and exits.
+/// `Ramble --lines sentences.txt [--cleanup …]` skips speech and formats each line as if it had been heard.
 /// Used to compare models and to test the pipeline without a microphone.
 enum TestMode {
     static func run(path: String, args: [String]) {
         func value(_ flag: String) -> String? {
             args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        }
+        if let linesPath = value("--lines") {
+            return runLines(linesPath, cleanup: value("--cleanup").map { $0 == "off" ? "" : $0 },
+                            dictionary: value("--dictionary").map { PersonalDictionary.load(from: URL(fileURLWithPath: $0)) })
         }
         let speech = value("--speech").flatMap(SpeechModel.init(rawValue:))
         let cleanup = value("--cleanup").map { $0 == "off" ? "" : $0 }
@@ -212,6 +217,25 @@ enum TestMode {
                              d.cleanupMs.map(String.init) ?? "-"))
                 print("raw:     \(d.raw)")
                 print("cleaned: \(d.cleaned)")
+                exit(0)
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+        }
+    }
+
+    static func runLines(_ path: String, cleanup: String?, dictionary: [DictionaryEntry]?) {
+        Task { @MainActor in
+            do {
+                let state = AppState(cleanup: cleanup, dictionary: dictionary)
+                try await state.loadCleanerOnly()
+                let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init)
+                print("cleanup: \(state.cleanupModelID.isEmpty ? "off" : state.cleanupModelID)")
+                for line in lines where !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let d = try await state.format(raw: line)
+                    print("\nheard:   \(line)\nwritten: \(d.cleaned)   [\(d.cleanupMs.map { "\($0) ms" } ?? "-")]")
+                }
                 exit(0)
             } catch {
                 print("error: \(error)")

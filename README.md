@@ -14,6 +14,7 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.
 - **Pick your cleanup model, or none.** An open-weight LLM removes "um"s, false starts and self-corrections ("at 3, no wait, at 4" becomes "at 4"), fixes punctuation, and turns "question mark" into `?`. Choose Qwen3, Llama 3.2, Gemma 4, Qwen2.5, any MLX model from Hugging Face, or turn cleanup off.
+- **Numbers the way you type them.** "Ninety-nine dollars" becomes $99, "three thirty pm" becomes 3:30 PM, "twenty five percent" becomes 25%, and "read slash write" becomes read/write. Amounts are converted even with cleanup off; slashes and spoken commands like "new paragraph" need cleanup.
 - **Fast.** About 1 second from releasing the key to pasted text on an M-series Mac with the default models.
 
 ## Requirements
@@ -39,6 +40,8 @@ cd ramble
 ./scripts/build.sh
 open build/Ramble.app
 ```
+
+If you have an Apple Development certificate (Xcode > Settings > Accounts > Manage Certificates), the script signs with it, so macOS keeps Ramble's Accessibility permission across rebuilds. Without one it signs ad-hoc.
 
 To work in Xcode, run `xcodegen generate` and open `Ramble.xcodeproj`. Run the unit tests with:
 
@@ -122,6 +125,14 @@ The app binary has a test mode that runs one audio file through the pipeline and
 
 `--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id or `off`. Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
 
+To test formatting without speaking, put one sentence per line in a text file, written as it would be heard, and run:
+
+```bash
+/Applications/Ramble.app/Contents/MacOS/Ramble --lines sentences.txt
+```
+
+Each line is printed as heard and as written, with the cleanup time.
+
 ## How it works
 
 ```
@@ -142,7 +153,7 @@ Your clipboard is restored right after the paste.
 
 ## Troubleshooting
 
-- **The hotkey does nothing or text is not pasted.** Check that Ramble is on in System Settings > Privacy & Security > Accessibility. After installing a new version, remove Ramble from that list and add it again, because unsigned builds look like a new app to macOS.
+- **The hotkey does nothing or text is not pasted.** Check that Ramble is on in System Settings > Privacy & Security > Accessibility. After installing a new version, remove Ramble from that list and add it again, because ad-hoc signed builds look like a new app to macOS. Building with your own certificate avoids this.
 - **Status shows an error after choosing a custom model.** The model must be an MLX build of an instruct model, for example from [mlx-community](https://huggingface.co/mlx-community).
 
 ## Built with

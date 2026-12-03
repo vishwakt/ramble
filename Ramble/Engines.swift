@@ -78,6 +78,14 @@ func makeTranscriber(_ model: SpeechModel) async throws -> Transcriber {
     }
 }
 
+/// Inverse text normalization (NVIDIA NeMo rules, bundled with FluidAudio): spoken numbers, amounts,
+/// dates and times become their written form. Small everyday counts ("two kids") stay as words.
+enum SpokenForm {
+    static func toWritten(_ text: String) -> String {
+        TextTidy.apply(TextNormalizer.shared.normalizeSentence(text, smallNumbersAsWords: true))
+    }
+}
+
 /// Rewrites a raw transcript with a local LLM.
 final class Cleaner: Sendable {
     let modelID: String

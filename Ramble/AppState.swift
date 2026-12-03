@@ -230,22 +230,33 @@ final class AppState: ObservableObject {
             var start = clock.now
             let raw = try await transcriber.transcribe(samples).trimmingCharacters(in: .whitespacesAndNewlines)
             let speechMs = (clock.now - start).milliseconds
-
-            var cleaned = PersonalDictionary.apply(dictionary, to: raw)
-            var cleanupMs: Int?
-            if let cleaner, !raw.isEmpty {
-                status = .cleaning
-                start = clock.now
-                cleaned = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
-                cleaned = PersonalDictionary.apply(dictionary, to: cleaned)  // in case the model changed a spelling back
-                cleanupMs = (clock.now - start).milliseconds
-            }
-            return Dictation(raw: raw, cleaned: cleaned, audioSeconds: Double(samples.count) / 16_000,
-                             speechMs: speechMs, cleanupMs: cleanupMs)
+            return try await format(raw: raw, audioSeconds: Double(samples.count) / 16_000, speechMs: speechMs)
         } catch {
             status = .error(error.localizedDescription)
             return nil
         }
+    }
+
+    /// Everything after speech-to-text: number formatting, dictionary, optional cleanup.
+    func format(raw: String, audioSeconds: Double = 0, speechMs: Int = 0) async throws -> Dictation {
+        let clock = ContinuousClock()
+        // "ninety-nine dollars" -> "$99" even when cleanup is off.
+        var cleaned = PersonalDictionary.apply(dictionary, to: SpokenForm.toWritten(raw))
+        var cleanupMs: Int?
+        if let cleaner, !raw.isEmpty {
+            status = .cleaning
+            let start = clock.now
+            cleaned = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
+            cleaned = PersonalDictionary.apply(dictionary, to: cleaned)  // in case the model changed a spelling back
+            cleanupMs = (clock.now - start).milliseconds
+        }
+        return Dictation(raw: raw, cleaned: cleaned, audioSeconds: audioSeconds, speechMs: speechMs, cleanupMs: cleanupMs)
+    }
+
+    /// Loads only the cleanup model (for --lines test mode, which skips speech).
+    func loadCleanerOnly() async throws {
+        let id = cleanupModelID
+        cleaner = id.isEmpty ? nil : try await Cleaner(modelID: id)
     }
 
     /// Loads the selected models and waits until both are ready (for --file test mode).

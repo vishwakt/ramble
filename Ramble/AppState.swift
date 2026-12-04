@@ -20,7 +20,7 @@ final class AppState: ObservableObject {
     }
     @Published var last: Dictation?
     @Published var accessibilityOK = Permissions.accessibilityGranted(prompt: false)
-    @Published var audioLevel: Float = 0
+    var audioLevel: Float = 0  // not published: only the pill reads it, once per frame, so other windows don't redraw 12 times a second
     @Published var handsFree = false
     @Published private(set) var records: [DictationRecord] = []
     @Published var dictionary: [DictionaryEntry] {

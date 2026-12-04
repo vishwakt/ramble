@@ -2,10 +2,15 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var state: AppState
-    @State private var launchAtLogin = LaunchAtLogin.isOn
+    @State private var launchAtLogin: Bool
     @State private var launchError: String?
     @State private var serverModels: [String] = []
     @State private var serverMessage: String?
+
+    /// `launchAtLogin` overrides the real setting, for screenshots only.
+    init(launchAtLogin: Bool? = nil) {
+        _launchAtLogin = State(initialValue: launchAtLogin ?? LaunchAtLogin.isOn)
+    }
 
     var body: some View {
         Form {

@@ -352,6 +352,15 @@ final class AppState: ObservableObject {
     }
 }
 
+extension AppState {
+    /// Sample stats and a last dictation for README screenshots (--screenshots). Never saved.
+    func useSampleContent(records: [DictationRecord], last: Dictation) {
+        self.records = records
+        self.last = last
+        status = .ready
+    }
+}
+
 extension Duration {
     var milliseconds: Int { Int(components.seconds * 1000 + components.attoseconds / 1_000_000_000_000_000) }
 }

@@ -1,15 +1,35 @@
-# Ramble
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="Ramble icon">
+</p>
 
-Private dictation for your Mac. Hold **Right Option**, ramble, let go: clean text appears in whatever app you are typing in.
+<h1 align="center">Ramble</h1>
 
-Everything runs on your Mac. Your voice and your text never leave it. No account, no subscription, no telemetry.
+<p align="center">
+  <b>Private dictation for your Mac.</b><br>
+  Hold a key, ramble, let go: clean text appears in whatever app you are typing in.<br>
+  Everything runs on your Mac. No account, no subscription, no telemetry.
+</p>
+
+<p align="center">
+  <a href="https://github.com/vishwakt/ramble/releases/latest"><b>Download for macOS</b></a> · Apple Silicon · macOS 14+ · free and open source
+</p>
+
+<p align="center">
+  <img src="docs/images/pill-listening.png" width="300" alt="The listening pill reacting to your voice">
+</p>
+
+<p align="center">
+  <img src="docs/images/panel-dark.png" width="360" alt="The Ramble panel: today's words, time saved, pace and the last dictation">
+  &nbsp;
+  <img src="docs/images/settings-light.png" width="380" alt="Ramble Settings: launch at login, hotkey, speech and cleanup models, dictionary">
+</p>
 
 ## What it does
 
 - **Hold-to-talk in any app.** Hold Right ⌥ Option, speak, release. The text is pasted where your cursor is.
 - **Hands-free for longer thoughts.** Double-tap Right ⌥ to keep listening without holding the key. Tap it once more to finish.
 - **Your choice of key.** Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command, or Right ⌃ Control on external keyboards (MacBooks don't have one).
-- **See that it is listening.** A small pill at the bottom of the screen shows your voice level while Ramble listens, and its progress while it transcribes.
+- **See that it is listening.** A small pill at the bottom of the screen ripples with your voice while Ramble listens, glows while you are hands-free, and settles while it transcribes.
 - **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.
@@ -17,6 +37,29 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 - **Numbers the way you type them.** "Ninety-nine dollars" becomes $99, "three thirty pm" becomes 3:30 PM, "twenty five percent" becomes 25%, and "read slash write" becomes read/write. Amounts are converted even with cleanup off; slashes and spoken commands like "new paragraph" need cleanup.
 - **Starts with your Mac.** Ramble opens when you log in. Turn this off in Settings.
 - **Fast.** About 1 second from releasing the key to pasted text on an M-series Mac with the default models.
+
+## Make it yours
+
+Right-click the menu bar icon (or click the gear in its panel) and choose **Settings**.
+
+| Setting | Choices | Default |
+|---|---|---|
+| Open Ramble when you log in | on or off | on |
+| Hotkey | Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command, Right ⌃ Control | Right ⌥ Option |
+| Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
+| Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen3 4B |
+| Personal dictionary | names, jargon and spellings, plus what Ramble mishears them as | empty |
+
+Things to try:
+
+- **Pick the speed you want.** Cleanup off pastes in about 0.1 seconds. Qwen2.5 1.5B is the quickest cleanup; Qwen3 4B is the most careful.
+- **Teach it your words.** Add your name, your company and your tools to the dictionary. If Ramble keeps typing "cloud code", add `Claude Code` with "heard as" `cloud code`.
+- **Save your email address.** Add it as a dictionary word, with how you say it as "heard as", for example `jane t at gmail dot com`.
+- **Dictate punctuation and layout.** Say "question mark", "comma", "new line" or "new paragraph".
+- **Correct yourself out loud.** "Let's meet at 3, no wait, at 4" is typed as "Let's meet at 4".
+- **Go hands-free** for long messages: double-tap the hotkey, talk as long as you like, tap once to finish.
+- **Bring your own model.** If you already run Ollama or LM Studio, choose it under Cleanup and pick any model you have.
+- **Compare models on your own voice** with test mode (see below).
 
 ## Requirements
 
@@ -27,8 +70,8 @@ Everything runs on your Mac. Your voice and your text never leave it. No account
 
 ### Download
 
-1. Download `Ramble.zip` from [Releases](../../releases), unzip it, and move `Ramble.app` to Applications.
-2. Open it. Ramble is not notarized yet, so macOS will block the first launch: go to **System Settings > Privacy & Security** and click **Open Anyway**.
+1. Download the latest `Ramble-<version>.zip` from [Releases](https://github.com/vishwakt/ramble/releases/latest), unzip it, and move `Ramble.app` to Applications.
+2. Open it. Ramble is signed and notarized by Apple, so it opens like any other app.
 
 ### Build from source
 
@@ -55,7 +98,7 @@ xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS
 1. A waveform icon appears in the menu bar. Click it for your stats and last dictation. Right-click it (or click the gear) for **Settings**, where you choose the hotkey and models.
 2. Allow **Microphone** access when asked.
 3. Allow **Accessibility** access (System Settings > Privacy & Security > Accessibility > Ramble). Ramble needs it to see the hotkey in other apps and to paste for you.
-4. Wait for the status to say **Ready** (the first launch downloads the models), then hold Right Option and talk.
+4. Wait for the status to say **Ready**. The first launch downloads the default models (about 2.6 GB) and shows the progress. Then hold Right Option and talk.
 
 | Gesture | What happens |
 |---|---|
@@ -133,6 +176,8 @@ The app binary has a test mode that runs one audio file through the pipeline and
 
 `--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
 
+To redraw the README screenshots with sample content, run `Ramble --screenshots docs/images`.
+
 To test formatting without speaking, put one sentence per line in a text file, written as it would be heard, and run:
 
 ```bash
@@ -162,7 +207,7 @@ Your clipboard is restored right after the paste.
 
 ## Troubleshooting
 
-- **The hotkey does nothing or text is not pasted.** Check that Ramble is on in System Settings > Privacy & Security > Accessibility. After installing a new version, remove Ramble from that list and add it again, because ad-hoc signed builds look like a new app to macOS. Building with your own certificate avoids this.
+- **The hotkey does nothing or text is not pasted.** Check that Ramble is on in System Settings > Privacy & Security > Accessibility. If you build from source without a certificate, remove Ramble from that list and add it again after each build, because ad-hoc signed builds look like a new app to macOS. Release downloads and builds signed with your own certificate keep the permission.
 - **Status shows an error after choosing a custom model.** The model must be an MLX build of an instruct model, for example from [mlx-community](https://huggingface.co/mlx-community).
 
 ## Built with

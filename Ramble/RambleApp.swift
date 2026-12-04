@@ -7,7 +7,10 @@ struct RambleApp: App {
 
     init() {
         let args = CommandLine.arguments
-        if let i = args.firstIndex(where: { $0 == "--file" || $0 == "--lines" }), i + 1 < args.count {
+        if let i = args.firstIndex(of: "--screenshots"), i + 1 < args.count {
+            _state = StateObject(wrappedValue: AppState())
+            DispatchQueue.main.async { Screenshots.run(to: args[i + 1]) }
+        } else if let i = args.firstIndex(where: { $0 == "--file" || $0 == "--lines" }), i + 1 < args.count {
             _state = StateObject(wrappedValue: AppState())
             TestMode.run(path: args[i + 1], args: args)
         } else {

@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import os
 
 @main
 struct RambleApp: App {
@@ -18,6 +19,9 @@ struct RambleApp: App {
                 model.files.forEach { print("    \($0.path)") }
             }
             exit(0)
+        } else if args.contains("--mic-test") {
+            _state = StateObject(wrappedValue: AppState())
+            TestMode.micTest(prepare: args.contains("--prepare"))
         } else if let i = args.firstIndex(where: { $0 == "--file" || $0 == "--lines" }), i + 1 < args.count {
             _state = StateObject(wrappedValue: AppState())
             TestMode.run(path: args[i + 1], args: args)
@@ -219,6 +223,31 @@ enum TestMode {
                 print("error: \(error)")
                 exit(1)
             }
+        }
+    }
+
+    /// `open -n Ramble.app --args --mic-test [--prepare]` opens the microphone three times and logs how long
+    /// sound took to arrive each time (see the log command in the README). Needs microphone permission.
+    static func micTest(prepare: Bool) {
+        let log = Logger(subsystem: "io.github.vishwakt.ramble", category: "mic-test")
+        let recorder = Recorder()
+        Task { @MainActor in
+            if prepare {
+                recorder.prepare()
+                try? await Task.sleep(for: .seconds(2))
+            }
+            for run in 1...3 {
+                let start = ContinuousClock.now
+                let live = AsyncStream<Void> { continuation in
+                    recorder.onLive = { continuation.yield(); continuation.finish() }
+                    recorder.start { error in log.error("\(error.localizedDescription, privacy: .public)"); continuation.finish() }
+                }
+                for await _ in live {}
+                log.notice("Run \(run)\(prepare ? " (prepared)" : ""): sound after \(start.duration(to: .now).milliseconds) ms")
+                recorder.stop()
+                try? await Task.sleep(for: .seconds(1))
+            }
+            exit(0)
         }
     }
 

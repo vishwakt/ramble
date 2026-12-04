@@ -27,6 +27,16 @@ final class AppState: ObservableObject {
     @Published var accessibilityOK = Permissions.accessibilityGranted(prompt: false)
     var audioLevel: Float = 0  // not published: only the pill reads it, once per frame, so other windows don't redraw 12 times a second
     @Published var handsFree = false
+    /// True once the microphone delivers sound in the current recording. Opening it can take a moment,
+    /// and the pill stays grey until then, so nobody starts talking too soon.
+    @Published private(set) var micLive = false {
+        didSet { updateOverlay() }
+    }
+    /// A tiny pill stays at the bottom of the screen between dictations: dim while the models load,
+    /// lit when Ramble is ready.
+    @Published var showIdlePill: Bool {
+        didSet { defaults.set(showIdlePill, forKey: "showIdlePill"); updateOverlay() }
+    }
     @Published private(set) var records: [DictationRecord] = []
     @Published var dictionary: [DictionaryEntry] {
         didSet {
@@ -80,6 +90,7 @@ final class AppState: ObservableObject {
     private var downloadedThisLaunch = false
     private var announceWhenReady = false
     private var lastUse: ContinuousClock.Instant?
+    private var pressedAt: ContinuousClock.Instant?
     private var loadStarts: [String: ContinuousClock.Instant] = [:]
     private let launchedAt = ContinuousClock.now
 
@@ -122,6 +133,7 @@ final class AppState: ObservableObject {
         serverURL = server?.url ?? defaults.string(forKey: "serverURL") ?? "http://localhost:11434/v1"
         serverModel = server?.model ?? defaults.string(forKey: "serverModel") ?? ""
         hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .fn
+        showIdlePill = defaults.object(forKey: "showIdlePill") as? Bool ?? true
     }
 
     /// Hotkey, permissions and models. Not called in --file test mode.
@@ -129,12 +141,17 @@ final class AppState: ObservableObject {
         if AppMover.offerIfNeeded() { exit(0) }  // the copy in Applications opens instead
         records = Stats.load()
         overlay = OverlayController(state: self)
+        updateOverlay()
         statusItem = StatusItemController(state: self)
         updater = Updater(state: self)
         LaunchAtLogin.enableOnFirstRun()
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.audioLevel = level }
         }
+        recorder.onLive = { [weak self] in
+            Task { @MainActor in self?.microphoneLive() }
+        }
+        prepareMicrophone()
         // The first time, the setup window asks for each permission with an explanation.
         let firstRun = !defaults.bool(forKey: "setupShown")
         ModelStorage.startRecording(ranBefore: !firstRun)
@@ -168,7 +185,13 @@ final class AppState: ObservableObject {
     }
 
     private func updateOverlay() {
-        overlay?.setVisible([.recording, .transcribing, .cleaning].contains(status) || announcement != nil)
+        overlay?.update(active: [.recording, .transcribing, .cleaning].contains(status) || announcement != nil,
+                        idle: showIdlePill)
+    }
+
+    /// Readies the microphone so the first press starts recording sooner. Once permission is granted.
+    func prepareMicrophone() {
+        if Permissions.microphone == .authorized { recorder.prepare() }
     }
 
     /// Shows a message in the pill for a few seconds.
@@ -378,30 +401,48 @@ final class AppState: ObservableObject {
 
     private func startRecording() -> Bool {
         guard status == .ready else { NSSound.beep(); return false }
-        do {
-            try recorder.start()
-            wakeModelsIfIdle()
-            status = .recording
-            return true
-        } catch {
-            status = .error("Microphone: \(error.localizedDescription)")
-            return false
+        micLive = false
+        pressedAt = .now
+        status = .recording  // the pill shows at once, grey until the microphone is live
+        recorder.start { [weak self] error in
+            Task { @MainActor in
+                guard let self else { return }
+                self.handsFree = false
+                self.gesture.reset()
+                self.status = .error("Microphone: \(error.localizedDescription)")
+            }
         }
+        wakeModelsIfIdle()
+        return true
+    }
+
+    private func microphoneLive() {
+        guard status == .recording, !micLive else { return }
+        micLive = true
+        Self.log.notice("Microphone live \(self.secondsSince(self.pressedAt), privacy: .public) after the key press")
     }
 
     private func cancelRecording() {
         guard status == .recording else { return }
-        _ = recorder.stop()
+        recorder.stop()
         handsFree = false
+        micLive = false
         audioLevel = 0
         status = .ready
     }
 
     private func finishRecording() {
         guard status == .recording else { return }
-        let samples = recorder.stop()
         handsFree = false
+        micLive = false
         audioLevel = 0
+        status = .transcribing
+        recorder.stop { [weak self] samples in
+            Task { @MainActor in self?.finish(samples) }
+        }
+    }
+
+    private func finish(_ samples: [Float]) {
         guard samples.count > 16_000 / 3 else { status = .ready; return }  // ignore recordings under ~0.3 s
         Task {
             if let result = await process(samples) {

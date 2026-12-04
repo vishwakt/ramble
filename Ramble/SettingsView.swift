@@ -32,6 +32,7 @@ struct SettingsView: View {
                 }
                 Toggle("Check for updates automatically", isOn: $checksForUpdates)
                     .onChange(of: checksForUpdates) { _, on in state.updater?.automaticallyChecks = on }
+                Toggle("Show a small pill at the bottom of the screen when idle", isOn: $state.showIdlePill)
 
                 Picker("Hotkey", selection: $state.hotkeyKey) {
                     ForEach(HotkeyKey.allCases) { Text($0.name).tag($0) }

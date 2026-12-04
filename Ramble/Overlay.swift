@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// A small pill near the bottom of the screen while Ramble listens or works.
+/// A small pill near the bottom of the screen while Ramble listens or works, and (unless turned off)
+/// a tiny one there in between, lit when Ramble is ready.
 /// It never takes focus, so the paste still lands in the app you were using.
 @MainActor
 final class OverlayController {
@@ -22,14 +23,15 @@ final class OverlayController {
         panel.contentView = NSHostingView(rootView: OverlayView(model: model).environmentObject(state))
     }
 
-    func setVisible(_ visible: Bool) {
+    /// `active`: Ramble is listening, working or has a message. `idle`: show the tiny pill otherwise.
+    func update(active: Bool, idle: Bool) {
+        model.showsIdle = idle
+        if active { place() }  // on the screen in use when a dictation starts
+        let visible = active || idle
         guard visible != wantsVisible else { return }
         wantsVisible = visible
         if visible {
-            if let screen = NSScreen.main {
-                let f = screen.visibleFrame
-                panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + 36))
-            }
+            place()
             model.isShown = true
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
@@ -49,38 +51,44 @@ final class OverlayController {
             })
         }
     }
+
+    private func place() {
+        guard let screen = NSScreen.main else { return }
+        let f = screen.visibleFrame
+        panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + 20))
+    }
 }
 
 @MainActor
 final class OverlayModel: ObservableObject {
     @Published var isShown = false
+    @Published var showsIdle = false
 }
 
-/// Reads the app state and drives the pill once per display frame, only while it is on screen.
+/// Reads the app state and drives the pill once per display frame while Ramble listens or works.
+/// The idle pill is still, so nothing redraws between dictations.
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
     @EnvironmentObject var state: AppState
-    @State private var lastMode: PillMode = .listening
     @State private var motion = WaveMotion()
-    @State private var appeared = false
 
     var body: some View {
         ZStack {
-            if model.isShown {
+            if model.isShown, let mode = liveMode {
                 TimelineView(.animation) { timeline in
-                    let mode = liveMode ?? lastMode
                     let time = timeline.date.timeIntervalSinceReferenceDate
-                    Pill(mode: mode, wave: motion.step(level: mode.isWorking ? nil : state.audioLevel, at: time), time: time)
+                    let level: Float? = mode.isWorking ? nil : mode == .starting ? 0 : state.audioLevel
+                    Pill(mode: mode, wave: motion.step(level: level, at: time), time: time)
                 }
-                .scaleEffect(appeared ? 1 : 0.86)
-                .onChange(of: liveMode) { _, mode in if let mode { lastMode = mode } }
-                .onAppear {
-                    if let liveMode { lastMode = liveMode }
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { appeared = true }
-                }
-                .onDisappear { appeared = false }
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
+            } else if model.isShown && model.showsIdle {
+                IdlePill(ready: state.isReady)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 2)  // close to the Dock, clear of the app above
+                    .transition(.opacity)
             }
         }
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: liveMode == nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -89,6 +97,7 @@ struct OverlayView: View {
             return .message(message)
         }
         return switch state.status {
+        case .recording where !state.micLive: .starting
         case .recording: state.handsFree ? .handsFree(key: state.hotkeyKey.shortName) : .listening
         case .transcribing: .working("Transcribing")
         case .cleaning: .working("Cleaning up")
@@ -97,7 +106,30 @@ struct OverlayView: View {
     }
 }
 
+/// The tiny pill between dictations: faint while the models load, lit once Ramble is ready.
+struct IdlePill: View {
+    let ready: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(Color(white: 0.07).opacity(ready ? 0.85 : 0.45))
+            .overlay {
+                Capsule().strokeBorder(
+                    ready
+                        ? AnyShapeStyle(LinearGradient(colors: PillStyle.colors.map { Color(nsColor: $0).opacity(0.7) },
+                                                       startPoint: .leading, endPoint: .trailing))
+                        : AnyShapeStyle(Color.white.opacity(0.18)),
+                    lineWidth: 1)
+            }
+            .frame(width: 40, height: 9)
+            .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
+            .animation(.easeInOut(duration: 0.4), value: ready)
+            .help(ready ? "Ramble is ready" : "Ramble is loading")
+    }
+}
+
 enum PillMode: Equatable {
+    case starting  // the key is down but the microphone is not live yet
     case listening
     case handsFree(key: String)
     case working(String)
@@ -155,7 +187,8 @@ struct Pill: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            FluidWave(wave: wave, dimmed: mode.isWorking)
+            FluidWave(wave: wave, dimmed: mode.isWorking, muted: mode == .starting)
+                .opacity(mode == .starting ? 0.55 + 0.25 * sin(time * 5) : 1)  // a soft pulse: not yet
                 .frame(width: mode.isWorking ? 64 : mode.isHandsFree ? 110 : 150, height: 34)
                 .shadow(color: PillStyle.glow.opacity(mode.isWorking ? 0 : 0.8 * Double(wave.amplitude)), radius: 8)
             if let label {
@@ -181,7 +214,7 @@ struct Pill: View {
 
     private var label: String? {
         switch mode {
-        case .listening: nil
+        case .starting, .listening: nil
         case .handsFree(let key): "Hands-free · tap \(key) to finish"
         case .working(let text): text + "…"
         case .message(let text): text
@@ -201,13 +234,14 @@ struct Pill: View {
 struct FluidWave: View {
     let wave: WaveState
     let dimmed: Bool
+    var muted = false  // grey, while the microphone is not live yet
 
     var body: some View {
         Canvas { context, size in
             let cycles = [1.5, 2.2, 1.1]
             let opacities = [0.95, 0.55, 0.4]
             let gains: [CGFloat] = [1, 0.75, 0.6]
-            let colors = PillStyle.colors.map { Color(nsColor: $0) }
+            let colors = muted ? [Color(white: 0.6), Color(white: 0.6)] : PillStyle.colors.map { Color(nsColor: $0) }
             for k in [2, 1, 0] {
                 var path = Path()
                 let steps = 80

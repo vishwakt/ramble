@@ -29,7 +29,7 @@
 - **Hold-to-talk in any app.** Hold fn (🌐), speak, release. The text is pasted where your cursor is.
 - **Hands-free for longer thoughts.** Double-tap the key to keep listening without holding the key. Tap it once more to finish.
 - **Your choice of key.** fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, or Right ⌃ Control on external keyboards (MacBooks don't have one).
-- **See that it is listening.** A small pill at the bottom of the screen ripples with your voice while Ramble listens, glows while you are hands-free, and settles while it transcribes.
+- **See that it is listening.** A small pill at the bottom of the screen ripples with your voice while Ramble listens, glows while you are hands-free, and settles while it transcribes. It stays grey for the moment the microphone takes to open (a second or two with Bluetooth headphones), so you know when to start talking. Between dictations a tiny pill waits there, lit once Ramble is ready.
 - **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.
@@ -46,6 +46,7 @@ Right-click the menu bar icon (or click the gear in its panel) and choose **Sett
 |---|---|---|
 | Open Ramble when you log in | on or off | on |
 | Check for updates automatically | on or off; right-click the menu bar icon for **Check for Updates…** any time | on |
+| Show a small pill at the bottom of the screen when idle | lit when Ramble is ready, faint while it loads | on |
 | Hotkey | fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, Right ⌃ Control | fn |
 | Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
 | Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen2.5 1.5B (smallest download) |
@@ -178,7 +179,7 @@ The app binary has a test mode that runs one audio file through the pipeline and
 
 `--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead. `--repeat 3` runs the clip three times; add `--pause 60` to idle a minute between runs, as when you dictate now and then.
 
-To see how long each model took to download and load at launch:
+To check how long your microphone takes to start, run `open -n /Applications/Ramble.app --args --mic-test` (it opens the microphone three times and keeps nothing). To see that, and how long each model took to download and load at launch:
 
 ```bash
 log show --last 30m --predicate 'subsystem == "io.github.vishwakt.ramble"'

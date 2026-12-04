@@ -38,6 +38,10 @@ enum Screenshots {
 
         let motion = WaveMotion()
         var wave = WaveState()
+        save(Pill(mode: .starting, wave: motion.step(level: 0, at: 0), time: 0).padding(30), .darkAqua,
+             dir.appendingPathComponent("pill-starting.png"))
+        save(HStack(spacing: 30) { IdlePill(ready: false); IdlePill(ready: true) }.padding(30).background(Color(white: 0.5)),
+             .darkAqua, dir.appendingPathComponent("pill-idle.png"))
         for i in 0..<60 { wave = motion.step(level: 0.05 + 0.04 * Float(sin(Double(i) / 3)), at: Double(i) / 30) }
         save(Pill(mode: .listening, wave: wave, time: 2).padding(30), .darkAqua, dir.appendingPathComponent("pill-listening.png"))
         save(Pill(mode: .handsFree(key: "fn"), wave: wave, time: 2).padding(30), .darkAqua,

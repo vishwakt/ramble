@@ -22,44 +22,81 @@ enum LaunchAtLogin {
 }
 
 /// Records the default microphone as 16 kHz mono Float samples.
+///
+/// Opening the microphone can take a second or more the first time, so it happens on a queue of its
+/// own: the pill shows at once, and `onLive` says when sound actually arrives.
 final class Recorder {
     private let engine = AVAudioEngine()
+    private let queue = DispatchQueue(label: "io.github.vishwakt.ramble.recorder")
     private var samples: [Float] = []
+    private var live = false
     private let lock = NSLock()
     private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
     /// Microphone level (RMS) for each audio buffer, called off the main thread.
     var onLevel: ((Float) -> Void)?
+    /// Called off the main thread when the first audio of a recording arrives.
+    var onLive: (() -> Void)?
 
-    func start() throws {
-        lock.withLock { samples.removeAll() }
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard let converter = AVAudioConverter(from: format, to: target) else { return }
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            guard let self else { return }
-            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / format.sampleRate) + 1
-            guard let out = AVAudioPCMBuffer(pcmFormat: self.target, frameCapacity: capacity) else { return }
-            var fed = false
-            converter.convert(to: out, error: nil) { _, status in
-                if fed { status.pointee = .noDataNow; return nil }
-                fed = true
-                status.pointee = .haveData
-                return buffer
-            }
-            let chunk = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
-            self.lock.withLock { self.samples.append(contentsOf: chunk) }
-            if let onLevel = self.onLevel, !chunk.isEmpty {
-                onLevel(sqrt(chunk.reduce(0) { $0 + $1 * $1 } / Float(chunk.count)))  // RMS
-            }
+    /// Sets up the microphone input without turning it on (no recording indicator), so the first
+    /// recording starts sooner. Needs microphone permission.
+    func prepare() {
+        queue.async { [engine] in
+            _ = engine.inputNode.outputFormat(forBus: 0)
+            engine.prepare()
         }
-        engine.prepare()
-        try engine.start()
     }
 
-    func stop() -> [Float] {
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        return lock.withLock { samples }
+    func start(onError: @escaping (Error) -> Void) {
+        queue.async { [self] in
+            lock.withLock { samples.removeAll(); live = false }
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard let converter = AVAudioConverter(from: format, to: target) else {
+                return onError(CocoaError(.featureUnsupported))
+            }
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+                guard let self else { return }
+                let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / format.sampleRate) + 1
+                guard let out = AVAudioPCMBuffer(pcmFormat: self.target, frameCapacity: capacity) else { return }
+                var fed = false
+                converter.convert(to: out, error: nil) { _, status in
+                    if fed { status.pointee = .noDataNow; return nil }
+                    fed = true
+                    status.pointee = .haveData
+                    return buffer
+                }
+                let chunk = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
+                // A Bluetooth headset sends pure silence (exact zeros) for a second or more while it
+                // switches to its microphone; real sound always has some noise in it.
+                let sound = chunk.contains { $0 != 0 }
+                let first = self.lock.withLock {
+                    self.samples.append(contentsOf: chunk)
+                    defer { if sound { self.live = true } }
+                    return sound && !self.live
+                }
+                if first { self.onLive?() }
+                if let onLevel = self.onLevel, !chunk.isEmpty {
+                    onLevel(sqrt(chunk.reduce(0) { $0 + $1 * $1 } / Float(chunk.count)))  // RMS
+                }
+            }
+            do {
+                engine.prepare()
+                try engine.start()
+            } catch {
+                input.removeTap(onBus: 0)
+                onError(error)
+            }
+        }
+    }
+
+    /// Stops after any pending start, then hands over the recording (off the main thread).
+    func stop(_ done: @escaping ([Float]) -> Void = { _ in }) {
+        queue.async { [self] in
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            done(lock.withLock { samples })
+        }
     }
 }
 

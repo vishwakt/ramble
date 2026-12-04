@@ -52,6 +52,7 @@ struct SetupView: View {
                         Task {
                             _ = await Permissions.requestMicrophone()
                             microphone = Permissions.microphone
+                            state.prepareMicrophone()
                         }
                     }
                 } else if microphone != .authorized {

@@ -150,24 +150,31 @@ extension Cleaner {
 /// Runs an open-weight LLM on this Mac with MLX.
 final class MLXCleaner: Cleaner {
     let modelID: String
-    private let container: ModelContainer
+    /// Has read the cleanup instructions once. Each dictation starts from a copy of it, so the
+    /// model does not re-read the long instructions every time (most of the wait on slower Macs).
+    private let primed: ChatSession
 
     init(modelID: String, progress: DownloadProgress? = nil) async throws {
         self.modelID = modelID
-        container = try await #huggingFaceLoadModelContainer(
+        let container = try await #huggingFaceLoadModelContainer(
             configuration: ModelConfiguration(id: modelID),
             progress: LoadProgressHandlers(download: { progress?($0.fractionCompleted) }))
-        _ = try await clean("um hello there")  // compile GPU kernels now, not on the first dictation
+        primed = ChatSession(
+            container,
+            instructions: Self.instructions(hint: nil),
+            generateParameters: GenerateParameters(maxTokens: 50, temperature: 0),
+            additionalContext: ["enable_thinking": false]  // Qwen3 hybrid models: answer directly
+        )
+        // Fills the cache with the instructions and compiles GPU kernels now, not on the first dictation.
+        _ = try await primed.respond(to: "<transcript>\num hello there\n</transcript>")
     }
 
     func clean(_ text: String, hint: String? = nil) async throws -> String {
-        // A fresh session per dictation so earlier dictations never leak into the next one.
-        let session = ChatSession(
-            container,
-            instructions: Self.instructions(hint: hint),
-            generateParameters: GenerateParameters(maxTokens: Self.maxTokens(for: text), temperature: 0),
-            additionalContext: ["enable_thinking": false]  // Qwen3 hybrid models: answer directly
-        )
+        // A new session per dictation, with no history, so earlier dictations never leak into the next one.
+        // It reuses the cached instructions up to where this prompt differs (the dictionary hint, if any).
+        let session = await primed.fork(history: [])
+        session.instructions = Self.instructions(hint: hint)
+        session.generateParameters = GenerateParameters(maxTokens: Self.maxTokens(for: text), temperature: 0)
         let out = try await session.respond(to: "<transcript>\n\(text)\n</transcript>")
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }

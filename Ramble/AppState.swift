@@ -213,6 +213,9 @@ final class AppState: ObservableObject {
                 let t = try await withDownload(model.name, sizeGB: model.sizeGB) {
                     try await makeTranscriber(model, progress: $0)
                 }
+                // The first run of a speech model is slow (the Neural Engine prepares it), so do it now,
+                // on a second of silence, rather than on the user's first dictation.
+                _ = try? await t.transcribe([Float](repeating: 0, count: 16_000))
                 guard model == speechModel else { return }  // selection changed while loading
                 try? await t.setVocabulary(dictionary)
                 transcriber = t

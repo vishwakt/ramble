@@ -42,8 +42,8 @@ targets:
       path: Ramble/Info.plist
       properties:
         CFBundleDisplayName: Ramble
-        CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.1.1"
+        CFBundleVersion: "3"
         LSUIElement: true
         NSMicrophoneUsageDescription: Ramble listens only while you dictate, and transcribes on your Mac.
     settings:

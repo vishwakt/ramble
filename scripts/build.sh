@@ -25,5 +25,5 @@ if [ -n "$identity" ]; then
 else
   echo "No Apple Development certificate found; signed ad-hoc (re-grant Accessibility after each install)"
 fi
-ditto -c -k --keepParent build/Ramble.app build/Ramble.zip
+ditto -c -k --norsrc --keepParent build/Ramble.app build/Ramble.zip
 echo "Built build/Ramble.app and build/Ramble.zip"

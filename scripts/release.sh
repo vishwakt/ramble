@@ -39,7 +39,7 @@ codesign --verify --strict --deep "$app"
 echo "Signed with $identity"
 
 rm -f "$zip"
-ditto -c -k --keepParent "$app" "$zip"
+ditto -c -k --norsrc --keepParent "$app" "$zip"
 echo "Uploading to Apple for notarization (usually a few minutes)…"
 result=$(xcrun notarytool submit "$zip" --keychain-profile "$profile" --wait 2>&1) || true
 echo "$result"
@@ -53,8 +53,15 @@ fi
 # Attach the notarization ticket so the app opens without a network check, then zip the stapled app.
 xcrun stapler staple "$app"
 rm -f "$zip"
-ditto -c -k --keepParent "$app" "$zip"
+ditto -c -k --norsrc --keepParent "$app" "$zip"
 spctl --assess --type execute -vv "$app"
+# Unzip the way people do (Finder and unzip, not ditto) and check the signature survived. Stray "._" files
+# from extended attributes once broke Sparkle's signature this way, so Gatekeeper refused to open Ramble.
+check=$(mktemp -d)
+unzip -q "$zip" -d "$check"
+zipinfo -1 "$zip" | grep -qE '(^|/)\._|__MACOSX' && { echo "The zip contains ._ files."; exit 1; }
+codesign --verify --strict --deep "$check/Ramble.app" || { echo "The unzipped app's signature is broken."; exit 1; }
+rm -rf "$check"
 echo "SHA-256: $(shasum -a 256 "$zip" | cut -d' ' -f1)"
 # A copy with a fixed name, so https://github.com/vishwakt/ramble/releases/latest/download/Ramble.zip always works.
 cp "$zip" build/Ramble.zip

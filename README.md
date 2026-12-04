@@ -45,6 +45,7 @@ Right-click the menu bar icon (or click the gear in its panel) and choose **Sett
 | Setting | Choices | Default |
 |---|---|---|
 | Open Ramble when you log in | on or off | on |
+| Check for updates automatically | on or off; right-click the menu bar icon for **Check for Updates…** any time | on |
 | Hotkey | fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, Right ⌃ Control | fn |
 | Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
 | Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen3 4B |
@@ -203,7 +204,8 @@ Your clipboard is restored right after the paste.
 ## Privacy
 
 - Audio is recorded only while you hold the key, and is kept in memory only.
-- Transcription and cleanup run locally. The only network traffic is the one-time model download from Hugging Face.
+- Transcription and cleanup run locally. Ramble connects to the internet for two things only: the one-time model download from Hugging Face, and a daily update check.
+- The update check downloads one small file, `appcast.xml`, from this repository's latest GitHub release. Like any web request it carries your IP address and the app version (Ramble and Sparkle), and nothing else: no system profile, no identifier. GitHub counts these downloads like any other release file, which shows roughly how many copies are in use. Turn it off in Settings.
 - If you point cleanup at an Ollama or LM Studio server on another computer, your transcripts are sent to that server. Settings warns you when the address is not this Mac.
 - Ramble collects no analytics. Your stats are counts only (date, word count, recording length), stored in `~/Library/Application Support/Ramble/stats.json`. The words themselves are never saved.
 - Time saved assumes a typing speed of 40 words per minute.
@@ -221,7 +223,7 @@ Dragging Ramble to the Trash leaves its models behind, because macOS gives apps 
 
 ## Built with
 
-[FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0), [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (MIT), [MLX Swift](https://github.com/ml-explore/mlx-swift) and [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm) (MIT), [swift-transformers](https://github.com/huggingface/swift-transformers) and [swift-huggingface](https://github.com/huggingface/swift-huggingface) (Apache 2.0). Each model has its own license, listed above.
+[FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0), [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (MIT), [MLX Swift](https://github.com/ml-explore/mlx-swift) and [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm) (MIT), [swift-transformers](https://github.com/huggingface/swift-transformers) and [swift-huggingface](https://github.com/huggingface/swift-huggingface) (Apache 2.0), [Sparkle](https://sparkle-project.org) (MIT). Each model has its own license, listed above.
 
 ## License
 

@@ -17,12 +17,18 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.1</string>
+	<string>1.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>3</string>
+	<string>4</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ramble listens only while you dictate, and transcribes on your Mac.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/vishwakt/ramble/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>cdFtdfggYjkL1cdM88oFkMQuQOgxs+92011YuMcU6ss=</string>
 </dict>
 </plist>

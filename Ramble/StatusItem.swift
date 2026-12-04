@@ -47,6 +47,7 @@ final class StatusItemController: NSObject {
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Edit Dictionary…", action: #selector(openDictionary), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Setup Guide…", action: #selector(openSetup), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Ramble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
@@ -55,6 +56,7 @@ final class StatusItemController: NSObject {
     @objc private func openSettings() { Windows.showSettings(state) }
     @objc private func openDictionary() { Windows.showDictionary(state) }
     @objc private func openSetup() { Windows.showSetup(state) }
+    @objc private func checkForUpdates() { state.updater?.checkNow() }
 }
 
 /// Ramble's regular windows. A menu-bar app has no Dock icon, so each one brings the app forward.

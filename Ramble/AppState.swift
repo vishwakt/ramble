@@ -69,6 +69,8 @@ final class AppState: ObservableObject {
     private var permissionTimer: Timer?
     private var overlay: OverlayController?
     private var statusItem: StatusItemController?
+    /// Sparkle's updater, only in the interactive app.
+    private(set) var updater: Updater?
     private var gesture = KeyGesture()
     private var gestureTimer: Timer?
     private var vocabularyTask: Task<Void, Never>?
@@ -121,6 +123,7 @@ final class AppState: ObservableObject {
         records = Stats.load()
         overlay = OverlayController(state: self)
         statusItem = StatusItemController(state: self)
+        updater = Updater(state: self)
         LaunchAtLogin.enableOnFirstRun()
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.audioLevel = level }
@@ -128,7 +131,7 @@ final class AppState: ObservableObject {
         // The first time, the setup window asks for each permission with an explanation.
         let firstRun = !defaults.bool(forKey: "setupShown")
         ModelStorage.startRecording(ranBefore: !firstRun)
-        accessibilityOK = Permissions.accessibilityGranted(prompt: !firstRun)
+        accessibilityOK = Permissions.accessibilityGranted(prompt: false)
         installHotkey()
         // macOS only delivers other apps' key events once Accessibility is granted, so re-arm when it is.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -138,11 +141,10 @@ final class AppState: ObservableObject {
                 self.installHotkey()
             }
         }
-        if firstRun {
+        // Until Ramble has both permissions it cannot work, so the guide opens at every launch until then.
+        if firstRun || !accessibilityOK || Permissions.microphone != .authorized {
             defaults.set(true, forKey: "setupShown")
             Windows.showSetup(self)
-        } else {
-            Task { _ = await Permissions.requestMicrophone() }
         }
         loadSpeech()
         loadCleaner()

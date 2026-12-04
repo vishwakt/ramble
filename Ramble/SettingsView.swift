@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var serverModels: [String] = []
     @State private var serverMessage: String?
     @State private var stored: [StoredModel] = []
+    @State private var checksForUpdates = true
 
     /// `launchAtLogin` overrides the real setting, for screenshots only.
     init(launchAtLogin: Bool? = nil) {
@@ -29,6 +30,8 @@ struct SettingsView: View {
                 if let launchError {
                     Text(launchError).font(.caption).foregroundStyle(.red)
                 }
+                Toggle("Check for updates automatically", isOn: $checksForUpdates)
+                    .onChange(of: checksForUpdates) { _, on in state.updater?.automaticallyChecks = on }
 
                 Picker("Hotkey", selection: $state.hotkeyKey) {
                     ForEach(HotkeyKey.allCases) { Text($0.name).tag($0) }
@@ -113,6 +116,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear { checksForUpdates = state.updater?.automaticallyChecks ?? true }
         .onReceive(state.$status) { _ in stored = ModelStorage.onDisk(customID: state.customCleanupID) }
         .task(id: state.cleanupChoice) {
             if state.cleanupChoice == CleanupModel.server.id { await refreshServerModels() }

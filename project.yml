@@ -19,6 +19,9 @@ packages:
   Transformers:
     url: https://github.com/huggingface/swift-transformers
     from: 1.3.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.1
 targets:
   Ramble:
     type: application
@@ -38,14 +41,19 @@ targets:
         product: HuggingFace
       - package: Transformers
         product: Tokenizers
+      - package: Sparkle
     info:
       path: Ramble/Info.plist
       properties:
         CFBundleDisplayName: Ramble
-        CFBundleShortVersionString: "1.1.1"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.2.0"
+        CFBundleVersion: "4"
         LSUIElement: true
         NSMicrophoneUsageDescription: Ramble listens only while you dictate, and transcribes on your Mac.
+        # Sparkle updates: the feed is a file attached to the latest GitHub release, signed with the key above.
+        SUFeedURL: https://github.com/vishwakt/ramble/releases/latest/download/appcast.xml
+        SUPublicEDKey: cdFtdfggYjkL1cdM88oFkMQuQOgxs+92011YuMcU6ss=
+        SUEnableAutomaticChecks: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.vishwakt.ramble

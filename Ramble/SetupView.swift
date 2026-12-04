@@ -83,13 +83,15 @@ struct SetupView: View {
             }
 
             SetupStep(number: usesFn ? 4 : 3, title: "Download the models",
-                      detail: state.isReady
+                      detail: state.isReady && !state.loadingNames.isEmpty
+                          ? "Speech is ready, so you can dictate now. Cleanup starts working when its model finishes loading."
+                          : state.isReady
                           ? "Downloaded. Speech recognition and cleanup now work offline."
                           : downloadGB > 0
                               ? String(format: "About %.1f GB the first time, so it can take a few minutes. ", downloadGB)
                                   + "You can close this window: Ramble keeps downloading and tells you when it's ready."
                               : "Already downloaded. Ramble is loading them into memory.",
-                      done: state.isReady) {
+                      done: state.isReady && state.loadingNames.isEmpty) {
                 ModelProgress()
                 if case .error(let message) = state.status {
                     Text(message).font(.caption).foregroundStyle(.red)

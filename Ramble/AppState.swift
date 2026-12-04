@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import os
 
 struct Dictation {
     let raw: String
@@ -79,6 +80,8 @@ final class AppState: ObservableObject {
     private var downloadedThisLaunch = false
     private var announceWhenReady = false
     private var lastUse: ContinuousClock.Instant?
+    private var loadStarts: [String: ContinuousClock.Instant] = [:]
+    private let launchedAt = ContinuousClock.now
 
     enum CleanerSpec: Equatable {
         case mlx(String)
@@ -239,9 +242,11 @@ final class AppState: ObservableObject {
                     try await Self.loadTranscriber(model, progress: $0)
                 }
                 guard model == speechModel else { return }  // selection changed while loading
-                try? await t.setVocabulary(dictionary)
                 transcriber = t
                 refreshReady()
+                // The dictionary's helper model can take as long to prepare as speech itself on a new Mac,
+                // so dictation starts without it; it joins when ready.
+                try? await t.setVocabulary(dictionary)
             } catch {
                 status = .error("Speech model failed: \(error.localizedDescription)")
             }
@@ -251,8 +256,18 @@ final class AppState: ObservableObject {
     func loadCleaner() {
         cleaner = nil
         guard let spec = cleanerSpec else { refreshReady(); return }
+        let speechDownloading = !speechModel.isDownloaded
         Task {
             do {
+                // On a new Mac, download speech first: dictation needs it, and alone it arrives in about half
+                // the time. Cleanup downloads while the speech model is being prepared for this Mac's chip.
+                if speechDownloading, case .mlx(let id) = spec, !HuggingFaceCache.hasModel(id) {
+                    while transcriber == nil, (downloads[speechModel.name] ?? 0) < 1 {
+                        if case .error = status { break }  // speech failed; load cleanup anyway
+                        try await Task.sleep(for: .milliseconds(250))
+                    }
+                }
+                guard spec == cleanerSpec else { return }
                 let c = try await makeCleaner(spec)
                 guard spec == cleanerSpec else { return }  // selection changed while loading
                 cleaner = c
@@ -272,7 +287,7 @@ final class AppState: ObservableObject {
                 try await MLXCleaner(modelID: id, progress: $0)
             }
         case .server(let url, let model):
-            status = .loading("Connecting to \(model)…")
+            showLoading("Connecting to \(model)…")
             return try await ServerCleaner(baseURL: url, model: model)
         }
     }
@@ -280,11 +295,13 @@ final class AppState: ObservableObject {
     /// Runs a model load, showing download progress in the status and in Settings.
     private func withDownload<T>(_ name: String, sizeGB: Double?, _ load: (@escaping DownloadProgress) async throws -> T) async throws -> T {
         loadingNames.insert(name)
+        loadStarts[name] = .now
         defer {
+            Self.log.notice("\(name, privacy: .public) finished loading after \(self.secondsSince(self.loadStarts[name]), privacy: .public)")
             loadingNames.remove(name)
             downloads[name] = nil
         }
-        status = .loading("Loading \(name)…")
+        showLoading("Loading \(name)…")
         return try await load { [weak self] fraction in
             Task { @MainActor in self?.reportDownload(name, sizeGB: sizeGB, fraction: fraction) }
         }
@@ -293,14 +310,31 @@ final class AppState: ObservableObject {
     private func reportDownload(_ name: String, sizeGB: Double?, fraction: Double) {
         guard loadingNames.contains(name) else { return }  // a late update after the load finished
         let percent = Int(fraction * 100)
-        if let old = downloads[name], percent <= Int(old * 100) { return }  // only ever move forward
+        let old = downloads[name]
+        if let old, percent <= Int(old * 100) { return }  // only ever move forward
         downloads[name] = fraction
         if percent < 100 { downloadedThisLaunch = true }
         if percent >= 100 {
-            status = .loading("Loading \(name)…")
+            if let old, old < 1 { Self.log.notice("\(name, privacy: .public) downloaded after \(self.secondsSince(self.loadStarts[name]), privacy: .public)") }
+            showLoading("Loading \(name)…")
         } else {
-            status = .loading("Downloading \(name): \(percent)%" + (sizeGB.map { String(format: " of %.1f GB", $0) } ?? ""))
+            showLoading("Downloading \(name): \(percent)%" + (sizeGB.map { String(format: " of %.1f GB", $0) } ?? ""))
         }
+    }
+
+    /// Model progress shows in the status only until speech works; after that, cleanup loads quietly
+    /// (Settings and the setup guide still show it) and dictation goes on without it meanwhile.
+    private func showLoading(_ text: String) {
+        if transcriber == nil { status = .loading(text) }
+    }
+
+    /// Startup timings, for finding what is slow on a new Mac:
+    /// log show --last 30m --predicate 'subsystem == "io.github.vishwakt.ramble"'
+    private static let log = Logger(subsystem: "io.github.vishwakt.ramble", category: "startup")
+
+    private func secondsSince(_ start: ContinuousClock.Instant?) -> String {
+        guard let start else { return "?" }
+        return String(format: "%.1f s", Double(start.duration(to: .now).milliseconds) / 1000)
     }
 
     /// Rebuilding the speech model's vocabulary is not free, so wait until edits pause.
@@ -322,10 +356,17 @@ final class AppState: ObservableObject {
             && speechModel.isDownloaded && !cleanupMissing
     }
 
+    /// Ramble is ready to dictate as soon as the speech model is loaded. On a new Mac the cleanup model
+    /// takes longest (the bigger download), so dictations meanwhile get the basic formatting only.
     private func refreshReady() {
-        let cleanerPending = cleanerSpec != nil && cleaner == nil
-        guard transcriber != nil && !cleanerPending else { return }
+        guard transcriber != nil else { return }
+        switch status {
+        case .loading: break
+        case .error where cleanerSpec == nil || cleaner != nil: break  // a fixed choice after an error
+        default: return  // already ready, or recording: leave it
+        }
         status = .ready
+        Self.log.notice("Ready to dictate after \(self.secondsSince(self.launchedAt), privacy: .public)")
         if downloadedThisLaunch || announceWhenReady {  // the user has been waiting, or just opened Ramble
             downloadedThisLaunch = false
             announceWhenReady = false

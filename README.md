@@ -77,7 +77,7 @@ Things to try:
    - **Microphone:** click Allow.
    - **Accessibility:** click Open Accessibility Settings and turn Ramble on. Ramble needs this to notice the hotkey in other apps and to paste for you.
    - **fn key:** in Keyboard settings, set "Press 🌐 key to" to **Do Nothing**. (Or switch to Right ⌥ Option.)
-   - **Models:** Ramble downloads its speech and cleanup models, about 1.3 GB. This can take a few minutes. You can close the guide: when the models are ready, a message at the bottom of the screen says so.
+   - **Models:** Ramble downloads its speech and cleanup models, about 1.3 GB. Speech comes first, so you can dictate after about a minute; until the cleanup model follows, dictations get basic formatting only. You can close the guide: when Ramble is ready, a message at the bottom of the screen says so.
 5. **Try it.** Click into any text field, such as a note, an email or a chat. Hold fn, say something, and let go. Your words appear where the cursor is.
 
 You can reopen the guide any time: open Ramble again from Applications, or right-click the menu bar icon and choose **Setup Guide…**.
@@ -177,6 +177,12 @@ The app binary has a test mode that runs one audio file through the pipeline and
 ```
 
 `--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead. `--repeat 3` runs the clip three times; add `--pause 60` to idle a minute between runs, as when you dictate now and then.
+
+To see how long each model took to download and load at launch:
+
+```bash
+log show --last 30m --predicate 'subsystem == "io.github.vishwakt.ramble"'
+```
 
 To list the models on your Mac, their size, and whether Ramble downloaded them, run `Ramble --storage`.
 

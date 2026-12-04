@@ -51,7 +51,7 @@ extension AppState.Status {
 extension AppState {
     var statusText: String {
         switch status {
-        case .ready: "Ready"
+        case .ready: loadingNames.isEmpty ? "Ready" : "Ready · cleanup loading…"
         case .recording: "Listening…"
         case .transcribing: "Transcribing…"
         case .cleaning: "Cleaning up…"
@@ -69,7 +69,7 @@ struct MenuView: View {
             HStack {
                 Text("Ramble").font(.headline)
                 Spacer()
-                if case .loading = state.status { ProgressView().controlSize(.small) }
+                if !state.loadingNames.isEmpty { ProgressView().controlSize(.small) }
                 Text(state.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
 

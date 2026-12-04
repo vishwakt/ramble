@@ -6,6 +6,7 @@ struct SettingsView: View {
     @State private var launchError: String?
     @State private var serverModels: [String] = []
     @State private var serverMessage: String?
+    @State private var stored: [StoredModel] = []
 
     /// `launchAtLogin` overrides the real setting, for screenshots only.
     init(launchAtLogin: Bool? = nil) {
@@ -83,12 +84,46 @@ struct SettingsView: View {
                     Button("Edit…") { Windows.showDictionary(state) }
                 }
             }
+
+            Section("Storage") {
+                ForEach(stored) { model in
+                    HStack {
+                        Text(model.name)
+                        Spacer()
+                        Text(ModelStorage.format(model.bytes)).foregroundStyle(.secondary)
+                        if inUse(model) {
+                            Text("In use").foregroundStyle(.secondary).frame(width: 60)
+                        } else {
+                            Button("Delete") {
+                                try? ModelStorage.delete(model)
+                                stored = ModelStorage.onDisk(customID: state.customCleanupID)
+                            }
+                            .frame(width: 60)
+                        }
+                    }
+                }
+                if stored.isEmpty { Text("No models downloaded yet").foregroundStyle(.secondary) }
+                HStack {
+                    Text("Removes Ramble and the models it downloaded.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Uninstall Ramble…") { Uninstaller.run(state) }
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        .onReceive(state.$status) { _ in stored = ModelStorage.onDisk(customID: state.customCleanupID) }
         .task(id: state.cleanupChoice) {
             if state.cleanupChoice == CleanupModel.server.id { await refreshServerModels() }
+        }
+    }
+
+    private func inUse(_ model: StoredModel) -> Bool {
+        switch model.id {
+        case state.speechModel.rawValue: return true
+        case ModelStorage.vocabularyHelperID: return state.speechModel.rawValue.hasPrefix("parakeet") && !state.dictionary.isEmpty
+        default: return state.cleanerSpec == .mlx(model.id)
         }
     }
 

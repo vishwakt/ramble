@@ -49,6 +49,7 @@ Right-click the menu bar icon (or click the gear in its panel) and choose **Sett
 | Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
 | Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen3 4B |
 | Personal dictionary | names, jargon and spellings, plus what Ramble mishears them as | empty |
+| Storage | see the models on your Mac and how much space each one takes; delete the ones you no longer use | |
 
 Things to try:
 
@@ -128,7 +129,7 @@ xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS
 | Custom | any `mlx-community` instruct model | |
 | Ollama or LM Studio | any model you already run there | none, uses your server |
 
-Models download the first time you choose them. Settings shows each model's download size before you pick it, and a progress bar while it downloads. They are stored in `~/.cache/huggingface` (cleanup), `~/Library/Application Support/FluidAudio` (Parakeet) and `~/Library/Application Support/Ramble/whisperkit` (Whisper).
+Models download the first time you choose them. Settings shows each model's download size before you pick it, and a progress bar while it downloads. They are stored in `~/.cache/huggingface` (cleanup), `~/Library/Application Support/FluidAudio` (Parakeet) and `~/Library/Application Support/Ramble/whisperkit` (Whisper). Other apps that use the same libraries share the first two folders, so a model already on your Mac is used as it is, not downloaded again. Switching models keeps the old one, so switching back is instant; to free the space, delete it under Settings > Storage.
 
 ### Use a model from Ollama or LM Studio
 
@@ -176,6 +177,8 @@ The app binary has a test mode that runs one audio file through the pipeline and
 
 `--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
 
+To list the models on your Mac, their size, and whether Ramble downloaded them, run `Ramble --storage`.
+
 To redraw the README screenshots with sample content, run `Ramble --screenshots docs/images`.
 
 To test formatting without speaking, put one sentence per line in a text file, written as it would be heard, and run:
@@ -209,6 +212,12 @@ Your clipboard is restored right after the paste.
 
 - **The hotkey does nothing or text is not pasted.** Check that Ramble is on in System Settings > Privacy & Security > Accessibility. If you build from source without a certificate, remove Ramble from that list and add it again after each build, because ad-hoc signed builds look like a new app to macOS. Release downloads and builds signed with your own certificate keep the permission.
 - **Status shows an error after choosing a custom model.** The model must be an MLX build of an instruct model, for example from [mlx-community](https://huggingface.co/mlx-community).
+
+## Uninstall
+
+Right-click the menu bar icon, choose **Settings…**, then **Uninstall Ramble…** at the bottom. This moves Ramble to the Trash and deletes its settings, dictionary, stats and the models it downloaded. Models that were already on your Mac before Ramble stay, because other apps may use them.
+
+Dragging Ramble to the Trash leaves its models behind, because macOS gives apps no chance to clean up. If you already did that, [download Ramble](https://github.com/vishwakt/ramble/releases/latest/download/Ramble.zip) again, open it, and use **Uninstall Ramble…**: it still remembers which models it downloaded.
 
 ## Built with
 

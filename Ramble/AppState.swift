@@ -127,6 +127,7 @@ final class AppState: ObservableObject {
         }
         // The first time, the setup window asks for each permission with an explanation.
         let firstRun = !defaults.bool(forKey: "setupShown")
+        ModelStorage.startRecording(ranBefore: !firstRun)
         accessibilityOK = Permissions.accessibilityGranted(prompt: !firstRun)
         installHotkey()
         // macOS only delivers other apps' key events once Accessibility is granted, so re-arm when it is.

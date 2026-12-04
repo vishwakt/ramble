@@ -49,7 +49,11 @@ actor ParakeetTranscriber: Transcriber {
             CustomVocabularyTerm(text: $0.term, aliases: $0.heardAs.isEmpty ? nil : $0.heardAs)
         }
         guard !terms.isEmpty else { boosting = nil; return }
-        if ctcModels == nil { ctcModels = try await CtcModels.downloadAndLoad(variant: .ctc110m) }  // ~130 MB, once
+        if ctcModels == nil {
+            let downloading = !CtcModels.modelsExist(at: CtcModels.defaultCacheDirectory(for: .ctc110m))
+            ctcModels = try await CtcModels.downloadAndLoad(variant: .ctc110m)  // ~100 MB, once
+            if downloading { ModelStorage.recordDownload(ModelStorage.vocabularyHelperID) }
+        }
         boosting = try await VocabularyBoostingSession(vocabulary: CustomVocabularyContext(terms: terms), ctcModels: ctcModels!)
     }
 }
@@ -92,11 +96,14 @@ actor WhisperTranscriber: Transcriber {
 }
 
 func makeTranscriber(_ model: SpeechModel, progress: DownloadProgress? = nil) async throws -> Transcriber {
-    switch model {
+    let downloading = !model.isDownloaded
+    let transcriber: Transcriber = switch model {
     case .parakeetV3: try await ParakeetTranscriber(version: .v3, progress: progress)
     case .parakeetV2: try await ParakeetTranscriber(version: .v2, progress: progress)
     case .whisperTurbo, .whisperSmallEn: try await WhisperTranscriber(model: model.whisperKitName!, progress: progress)
     }
+    if downloading { ModelStorage.recordDownload(model.rawValue) }
+    return transcriber
 }
 
 extension SpeechModel {
@@ -107,19 +114,6 @@ extension SpeechModel {
         case .parakeetV2: AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v2), version: .v2)
         case .whisperTurbo, .whisperSmallEn:
             FileManager.default.fileExists(atPath: WhisperTranscriber.localFolder(whisperKitName!).path)
-        }
-    }
-}
-
-enum HuggingFaceCache {
-    /// True if a snapshot of the repo with weights is in the shared Hugging Face cache (~/.cache/huggingface).
-    static func hasModel(_ repoID: String) -> Bool {
-        let snapshots = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".cache/huggingface/hub/models--\(repoID.replacingOccurrences(of: "/", with: "--"))/snapshots")
-        let fm = FileManager.default
-        return ((try? fm.contentsOfDirectory(atPath: snapshots.path)) ?? []).contains { snapshot in
-            ((try? fm.contentsOfDirectory(atPath: snapshots.appendingPathComponent(snapshot).path)) ?? [])
-                .contains { $0.hasSuffix(".safetensors") }
         }
     }
 }
@@ -156,9 +150,11 @@ final class MLXCleaner: Cleaner {
 
     init(modelID: String, progress: DownloadProgress? = nil) async throws {
         self.modelID = modelID
+        let downloading = !HuggingFaceCache.hasModel(modelID)
         let container = try await #huggingFaceLoadModelContainer(
             configuration: ModelConfiguration(id: modelID),
             progress: LoadProgressHandlers(download: { progress?($0.fractionCompleted) }))
+        if downloading { ModelStorage.recordDownload(modelID) }
         primed = ChatSession(
             container,
             instructions: Self.instructions(hint: nil),

@@ -69,6 +69,7 @@ struct MenuView: View {
             HStack {
                 Text("Ramble").font(.headline)
                 Spacer()
+                if case .loading = state.status { ProgressView().controlSize(.small) }
                 Text(state.statusText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
 
@@ -193,11 +194,24 @@ enum TestMode {
                 defer { progress.cancel() }
                 try await state.loadAndWait()
                 let samples = try readWAV(path)
-                _ = await state.process(Array(repeating: 0, count: 16_000))  // warm up
-                guard let d = await state.process(samples) else { throw CocoaError(.featureUnsupported) }
+                // --repeat N runs the clip N times, to see how much slower the first run is.
+                var d: Dictation?
                 print("speech:  \(state.speechModel.rawValue)  cleanup: \(state.cleanupDescription)")
-                print(String(format: "[%.1fs audio | speech %d ms | cleanup %@ ms]", d.audioSeconds, d.speechMs,
-                             d.cleanupMs.map(String.init) ?? "-"))
+                // --pause S idles S seconds between runs, then wakes the models and waits 1.5 s,
+                // as the app does when the hotkey is pressed after a pause and the user talks.
+                let pause = Double(value("--pause") ?? "") ?? 0
+                for run in 0..<max(1, Int(value("--repeat") ?? "") ?? 1) {
+                    if run > 0 && pause > 0 {
+                        try await Task.sleep(for: .seconds(pause))
+                        state.wakeModels()
+                        try await Task.sleep(for: .seconds(1.5))
+                    }
+                    d = await state.process(samples)
+                    guard let d else { throw CocoaError(.featureUnsupported) }
+                    print(String(format: "[%.1fs audio | speech %d ms | cleanup %@ ms]", d.audioSeconds, d.speechMs,
+                                 d.cleanupMs.map(String.init) ?? "-"))
+                }
+                guard let d else { throw CocoaError(.featureUnsupported) }
                 print("raw:     \(d.raw)")
                 print("cleaned: \(d.cleaned)")
                 exit(0)

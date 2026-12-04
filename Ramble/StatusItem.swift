@@ -4,11 +4,12 @@ import SwiftUI
 
 /// The menu bar icon. Click for the Ramble panel; right-click (or Control-click) for Settings and Quit.
 @MainActor
-final class StatusItemController: NSObject {
+final class StatusItemController: NSObject, NSPopoverDelegate {
     private let state: AppState
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let popover = NSPopover()
     private var iconUpdates: AnyCancellable?
+    private var outsideClicks: Any?
 
     init(state: AppState) {
         self.state = state
@@ -17,6 +18,7 @@ final class StatusItemController: NSObject {
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         popover.behavior = .transient
+        popover.delegate = self
 
         item.button?.target = self
         item.button?.action = #selector(clicked)
@@ -47,7 +49,17 @@ final class StatusItemController: NSObject {
         state.accessibilityOK = Permissions.accessibilityGranted(prompt: false)
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        // .transient only closes the panel when Ramble stops being the active app, which a menu bar app
+        // often never is. Close it on any click in another app or on the desktop as well.
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            self?.popover.performClose(nil)
+        }
         return true
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
     }
 
     private func contextMenu() -> NSMenu {

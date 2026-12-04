@@ -43,14 +43,7 @@ struct SettingsView: View {
             }
 
             Section("Models") {
-                ForEach(state.downloads.keys.sorted(), id: \.self) { name in
-                    let fraction = state.downloads[name] ?? 0
-                    ProgressView(value: fraction) {
-                        Text(fraction >= 1 ? "Preparing \(name)…" : "Downloading \(name)")
-                    } currentValueLabel: {
-                        Text("\(Int(fraction * 100))%")
-                    }
-                }
+                ModelProgress()
                 if case .error(let message) = state.status {
                     Text(message).font(.caption).foregroundStyle(.red)
                 }

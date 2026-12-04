@@ -129,9 +129,12 @@ enum SpokenForm {
 /// Rewrites a raw transcript: punctuation, fillers, formatting.
 protocol Cleaner: Sendable {
     func clean(_ text: String, hint: String?) async throws -> String
+    /// Runs a tiny job so the next clean starts fast after the Mac idled.
+    func warmUp() async
 }
 
 extension Cleaner {
+    func warmUp() async {}
     func clean(_ text: String) async throws -> String { try await clean(text, hint: nil) }
 
     static func instructions(hint: String?) -> String {
@@ -163,6 +166,12 @@ final class MLXCleaner: Cleaner {
         )
         // Fills the cache with the instructions and compiles GPU kernels now, not on the first dictation.
         _ = try await primed.respond(to: "<transcript>\num hello there\n</transcript>")
+    }
+
+    func warmUp() async {
+        let session = await primed.fork(history: [])
+        session.generateParameters = GenerateParameters(maxTokens: 1, temperature: 0)
+        _ = try? await session.respond(to: "<transcript>\nhi\n</transcript>")
     }
 
     func clean(_ text: String, hint: String? = nil) async throws -> String {

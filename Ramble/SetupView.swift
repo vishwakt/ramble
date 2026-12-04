@@ -88,22 +88,11 @@ struct SetupView: View {
                           : downloadGB > 0
                               ? String(format: "About %.1f GB the first time, so it can take a few minutes. ", downloadGB)
                                   + "You can close this window: Ramble keeps downloading and tells you when it's ready."
-                              : "Already on this Mac. Loading them takes a few seconds.",
+                              : "Already downloaded. Ramble is loading them into memory.",
                       done: state.isReady) {
-                ForEach(state.downloads.keys.sorted(), id: \.self) { name in
-                    let fraction = state.downloads[name] ?? 0
-                    ProgressView(value: fraction) {
-                        Text(fraction >= 1 ? "Preparing \(name)…" : name).font(.caption)
-                    } currentValueLabel: {
-                        Text("\(Int(fraction * 100))%").font(.caption)
-                    }
-                }
-                if state.downloads.isEmpty, !state.isReady {
-                    if case .error(let message) = state.status {
-                        Text(message).font(.caption).foregroundStyle(.red)
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
+                ModelProgress()
+                if case .error(let message) = state.status {
+                    Text(message).font(.caption).foregroundStyle(.red)
                 }
             }
 
@@ -158,6 +147,31 @@ private struct SetupStep<Actions: View>: View {
                 Text(title).font(.headline)
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !done { actions() }
+            }
+        }
+    }
+}
+
+/// One row per model being downloaded (with its percentage) or loaded into memory (a moving bar,
+/// since loading reports no progress).
+struct ModelProgress: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        ForEach(state.loadingNames.sorted(), id: \.self) { name in
+            if let fraction = state.downloads[name], fraction < 1 {
+                ProgressView(value: fraction) {
+                    Text("Downloading \(name)").font(.caption)
+                } currentValueLabel: {
+                    Text("\(Int(fraction * 100))%").font(.caption)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Loading \(name)…").font(.caption)
+                    ProgressView().progressViewStyle(.linear)
+                    Text("The first time on a Mac this can take a minute, while macOS prepares the model for your chip.")
+                        .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

@@ -74,9 +74,11 @@ final class AppState: ObservableObject {
     private var gesture = KeyGesture()
     private var gestureTimer: Timer?
     private var vocabularyTask: Task<Void, Never>?
-    private var loadingNames: Set<String> = []
+    /// Models being downloaded or loaded into memory.
+    @Published private(set) var loadingNames: Set<String> = []
     private var downloadedThisLaunch = false
     private var announceWhenReady = false
+    private var lastUse: ContinuousClock.Instant?
 
     enum CleanerSpec: Equatable {
         case mlx(String)
@@ -219,6 +221,14 @@ final class AppState: ObservableObject {
 
     // MARK: Models
 
+    /// The first run of a speech model is slow (the Neural Engine prepares it), so loading includes one
+    /// run on a second of silence rather than leaving it to the user's first dictation.
+    private static func loadTranscriber(_ model: SpeechModel, progress: @escaping DownloadProgress) async throws -> Transcriber {
+        let t = try await makeTranscriber(model, progress: progress)
+        _ = try? await t.transcribe([Float](repeating: 0, count: 16_000))
+        return t
+    }
+
     func loadSpeech() {
         let model = speechModel
         transcriber = nil
@@ -226,11 +236,8 @@ final class AppState: ObservableObject {
         Task {
             do {
                 let t = try await withDownload(model.name, sizeGB: model.sizeGB) {
-                    try await makeTranscriber(model, progress: $0)
+                    try await Self.loadTranscriber(model, progress: $0)
                 }
-                // The first run of a speech model is slow (the Neural Engine prepares it), so do it now,
-                // on a second of silence, rather than on the user's first dictation.
-                _ = try? await t.transcribe([Float](repeating: 0, count: 16_000))
                 guard model == speechModel else { return }  // selection changed while loading
                 try? await t.setVocabulary(dictionary)
                 transcriber = t
@@ -290,7 +297,7 @@ final class AppState: ObservableObject {
         downloads[name] = fraction
         if percent < 100 { downloadedThisLaunch = true }
         if percent >= 100 {
-            status = .loading("Preparing \(name)…")
+            status = .loading("Loading \(name)…")
         } else {
             status = .loading("Downloading \(name): \(percent)%" + (sizeGB.map { String(format: " of %.1f GB", $0) } ?? ""))
         }
@@ -332,6 +339,7 @@ final class AppState: ObservableObject {
         guard status == .ready else { NSSound.beep(); return false }
         do {
             try recorder.start()
+            wakeModelsIfIdle()
             status = .recording
             return true
         } catch {
@@ -369,7 +377,23 @@ final class AppState: ObservableObject {
     }
 
     /// Runs speech-to-text then optional cleanup. Shared by the hotkey and --file test mode.
+    /// When the Mac has been idle, macOS powers down the Neural Engine and GPU, which made the first
+    /// dictation after a pause slow (up to several times slower on older Macs). Waking the models
+    /// as recording starts hides that behind the time the user spends talking.
+    private func wakeModelsIfIdle() {
+        if let lastUse, lastUse.duration(to: .now) < .seconds(20) { return }
+        wakeModels()
+    }
+
+    func wakeModels() {
+        lastUse = .now
+        let (transcriber, cleaner) = (self.transcriber, self.cleaner)
+        Task.detached { _ = try? await transcriber?.transcribe([Float](repeating: 0, count: 8_000)) }
+        Task.detached { await cleaner?.warmUp() }
+    }
+
     func process(_ samples: [Float]) async -> Dictation? {
+        defer { lastUse = .now }
         guard let transcriber else { return nil }
         let clock = ContinuousClock()
         do {
@@ -410,7 +434,7 @@ final class AppState: ObservableObject {
     /// Loads the selected models and waits until both are ready (for --file test mode).
     func loadAndWait() async throws {
         let model = speechModel
-        let t = try await withDownload(model.name, sizeGB: model.sizeGB) { try await makeTranscriber(model, progress: $0) }
+        let t = try await withDownload(model.name, sizeGB: model.sizeGB) { try await Self.loadTranscriber(model, progress: $0) }
         try await t.setVocabulary(dictionary)
         transcriber = t
         cleaner = nil
@@ -430,6 +454,7 @@ extension AppState {
     /// Sample download progress for the setup window screenshot.
     func useSampleDownloads(_ downloads: [String: Double]) {
         self.downloads = downloads
+        loadingNames = Set(downloads.keys)
         status = downloads.isEmpty ? .ready : .loading("Downloading")
     }
 }

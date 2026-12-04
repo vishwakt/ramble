@@ -176,7 +176,7 @@ The app binary has a test mode that runs one audio file through the pipeline and
   --speech parakeetV2 --cleanup mlx-community/Llama-3.2-3B-Instruct-4bit
 ```
 
-`--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead.
+`--speech` is one of `parakeetV3`, `parakeetV2`, `whisperTurbo`, `whisperSmallEn`. `--cleanup` is a Hugging Face model id, `off`, or `server` with `--server-model qwen3:4b` (and `--server-url` if it is not Ollama on this Mac). Test mode uses your dictionary; `--dictionary some.json` uses another one instead. `--repeat 3` runs the clip three times; add `--pause 60` to idle a minute between runs, as when you dictate now and then.
 
 To list the models on your Mac, their size, and whether Ramble downloaded them, run `Ramble --storage`.
 

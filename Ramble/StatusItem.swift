@@ -22,7 +22,7 @@ final class StatusItemController: NSObject {
         item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         iconUpdates = state.$status.sink { [weak self] status in
-            self?.item.button?.image = NSImage(systemSymbolName: status.icon, accessibilityDescription: "Ramble")
+            self?.item.button?.image = status.menuBarImage
         }
     }
 
@@ -36,10 +36,18 @@ final class StatusItemController: NSObject {
         } else if popover.isShown {
             popover.performClose(nil)
         } else {
-            state.accessibilityOK = Permissions.accessibilityGranted(prompt: false)
-            NSApp.activate(ignoringOtherApps: true)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            showPanel()
         }
+    }
+
+    /// Opens the panel under the icon. Returns false if the icon is not on screen, which happens when
+    /// a full menu bar hides it, for example behind a MacBook's camera notch.
+    @discardableResult func showPanel() -> Bool {
+        guard let button = item.button, button.window?.occlusionState.contains(.visible) == true else { return false }
+        state.accessibilityOK = Permissions.accessibilityGranted(prompt: false)
+        NSApp.activate(ignoringOtherApps: true)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        return true
     }
 
     private func contextMenu() -> NSMenu {
@@ -69,7 +77,9 @@ enum Windows {
     }
 
     static func showSetup(_ state: AppState) {
-        show("setup", title: "Set Up Ramble", resizable: false) { SetupView().environmentObject(state) }
+        show("setup", title: "Set Up Ramble", resizable: false, onClose: { state.showMenuBarPanel() }) {
+            SetupView().environmentObject(state)
+        }
     }
 
     static func close(_ id: String) {
@@ -80,7 +90,10 @@ enum Windows {
         show("dictionary", title: "Ramble Dictionary", resizable: true) { DictionaryView().environmentObject(state) }
     }
 
-    private static func show<V: View>(_ id: String, title: String, resizable: Bool, content: () -> V) {
+    private static var closeObservers: [String: NSObjectProtocol] = [:]
+
+    private static func show<V: View>(_ id: String, title: String, resizable: Bool,
+                                      onClose: (@MainActor () -> Void)? = nil, content: () -> V) {
         NSApp.activate(ignoringOtherApps: true)
         if let window = open[id] {
             window.makeKeyAndOrderFront(nil)
@@ -93,5 +106,47 @@ enum Windows {
         window.center()
         window.makeKeyAndOrderFront(nil)
         open[id] = window
+        if let onClose {
+            closeObservers[id] = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated { onClose() }
+            }
+        }
+    }
+}
+
+/// The app icon's mark for the menu bar: sound bars settling into lines of text, as a template image
+/// that macOS tints for light and dark menu bars. Proportions follow design/icon.swift.
+enum MenuBarIcon {
+    static func mark(opacity: CGFloat) -> NSImage {
+        let unit: CGFloat = 15.0 / 420  // the tallest bar is 15 pt
+        let bars: [CGFloat] = [150, 300, 420, 240]
+        let lines: [(width: CGFloat, alpha: CGFloat)] = [(210, 1), (150, 0.8), (190, 0.6)]
+        let thick = 58 * unit, gap = 34 * unit, lineGap = 44 * unit
+        let width = CGFloat(bars.count) * (thick + gap) + 6 * unit + 210 * unit
+        let size = NSSize(width: ceil(width), height: 18)
+        let image = NSImage(size: size, flipped: false) { _ in
+            let mid = size.height / 2
+            var x: CGFloat = 0
+            for height in bars {
+                NSColor.black.withAlphaComponent(opacity).setFill()
+                let h = height * unit
+                NSBezierPath(roundedRect: NSRect(x: x, y: mid - h / 2, width: thick, height: h),
+                             xRadius: thick / 2, yRadius: thick / 2).fill()
+                x += thick + gap
+            }
+            x += 6 * unit
+            var y = mid + thick + lineGap - thick / 2  // three lines centered on the middle
+            for line in lines {
+                NSColor.black.withAlphaComponent(opacity * line.alpha).setFill()
+                NSBezierPath(roundedRect: NSRect(x: x, y: y, width: line.width * unit, height: thick),
+                             xRadius: thick / 2, yRadius: thick / 2).fill()
+                y -= thick + lineGap
+            }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Ramble"
+        return image
     }
 }

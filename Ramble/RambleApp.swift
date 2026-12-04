@@ -38,13 +38,12 @@ struct RambleApp: App {
 }
 
 extension AppState.Status {
-    var icon: String {
+    /// The Ramble mark, dimmed while models load, or a warning sign after an error.
+    var menuBarImage: NSImage? {
         switch self {
-        case .ready: "waveform"
-        case .recording: "mic.fill"
-        case .transcribing, .cleaning: "ellipsis.circle"
-        case .loading: "arrow.down.circle"
-        case .error: "exclamationmark.triangle"
+        case .error: NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Ramble: error")
+        case .loading: MenuBarIcon.mark(opacity: 0.4)
+        default: MenuBarIcon.mark(opacity: 1)
         }
     }
 }

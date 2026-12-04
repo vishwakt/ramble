@@ -31,7 +31,7 @@ enum Screenshots {
             save(SettingsView(launchAtLogin: true).environmentObject(state), appearance, dir.appendingPathComponent("settings-\(name).png"))
         }
 
-        state.useSampleDownloads(["Qwen3 4B Instruct": 0.42, "Parakeet TDT v3 (25 languages)": 1])
+        state.useSampleDownloads(["Qwen2.5 1.5B Instruct": 0.42, "Parakeet TDT v3 (25 languages)": 1])
         save(SetupView().environmentObject(state), .aqua, dir.appendingPathComponent("setup-downloading.png"))
         state.useSampleDownloads([:])
         save(SetupView().environmentObject(state), .darkAqua, dir.appendingPathComponent("setup-ready.png"))
@@ -48,6 +48,15 @@ enum Screenshots {
 
         save(Pill(mode: .message("Ramble is ready · hold fn to talk"), wave: wave, time: 3).padding(30), .darkAqua,
              dir.appendingPathComponent("pill-ready.png"))
+
+        let bar = HStack(spacing: 0) {
+            ForEach([Color(white: 0.93), Color(white: 0.16)], id: \.self) { background in
+                Image(nsImage: MenuBarIcon.mark(opacity: 1)).renderingMode(.template)
+                    .foregroundStyle(background == Color(white: 0.16) ? Color.white : Color.black)
+                    .frame(width: 44, height: 24).background(background)
+            }
+        }
+        save(bar, .aqua, dir.appendingPathComponent("menubar-icon.png"))
 
         print("Saved screenshots to \(dir.path)")
         exit(0)

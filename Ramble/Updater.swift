@@ -31,6 +31,6 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
                                                    state userState: SPUUserUpdateState) {
         guard !userState.userInitiated else { return }
         let version = update.displayVersionString
-        Task { @MainActor in self.state?.announce("Ramble \(version) is available · see the update window") }
+        Task { @MainActor in self.state?.announce("Ramble \(version) is available · update window open") }
     }
 }

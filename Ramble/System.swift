@@ -68,13 +68,16 @@ final class HotkeyMonitor {
     private var monitors: [Any] = []
     private var isDown = false
 
-    init(key: HotkeyKey, onPress: @escaping () -> Void, onRelease: @escaping () -> Void) {
+    /// The callbacks get the time the key event happened (seconds since startup), not the time it is handled:
+    /// starting the microphone on the first tap can delay the release event, which would make a quick
+    /// tap look like a hold and break double-tap.
+    init(key: HotkeyKey, onPress: @escaping (TimeInterval) -> Void, onRelease: @escaping (TimeInterval) -> Void) {
         let handler: (NSEvent) -> Void = { [weak self] event in
             guard let self, event.keyCode == key.keyCode else { return }
             let down = key.isDown(flags: event.modifierFlags.rawValue)
             guard down != self.isDown else { return }
             self.isDown = down
-            down ? onPress() : onRelease()
+            down ? onPress(event.timestamp) : onRelease(event.timestamp)
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: handler) {
             monitors.append(global)

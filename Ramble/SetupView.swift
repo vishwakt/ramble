@@ -12,6 +12,16 @@ struct SetupView: View {
 
     private var key: String { state.hotkeyKey.shortName }
     private var usesFn: Bool { state.hotkeyKey == .fn }
+    /// What the chosen models still need to download, in GB.
+    private var downloadGB: Double {
+        var total = state.speechModel.isDownloaded ? 0 : state.speechModel.sizeGB
+        if let cleanup = CleanupModel.all.first(where: { $0.id == state.cleanupChoice }), let size = cleanup.sizeGB,
+           !HuggingFaceCache.hasModel(cleanup.id) {
+            total += size
+        }
+        return total
+    }
+
     private var allDone: Bool {
         microphone == .authorized && state.accessibilityOK && (fnFree || !usesFn) && state.isReady
     }
@@ -26,6 +36,13 @@ struct SetupView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Label {
+                Text("Ramble lives in the menu bar at the top right of your screen, not in the Dock. "
+                     + "Click its icon for your stats and settings.")
+            } icon: {
+                Image(nsImage: MenuBarIcon.mark(opacity: 1)).renderingMode(.template).foregroundStyle(Color.accentColor)
+            }
+            .fixedSize(horizontal: false, vertical: true)
 
             SetupStep(number: 1, title: "Allow the microphone",
                       detail: "Ramble listens only while you hold the key.",
@@ -68,8 +85,10 @@ struct SetupView: View {
             SetupStep(number: usesFn ? 4 : 3, title: "Download the models",
                       detail: state.isReady
                           ? "Downloaded. Speech recognition and cleanup now work offline."
-                          : "About 2.6 GB the first time, so it can take a few minutes. You can close this "
-                              + "window: Ramble keeps downloading and tells you when it's ready.",
+                          : downloadGB > 0
+                              ? String(format: "About %.1f GB the first time, so it can take a few minutes. ", downloadGB)
+                                  + "You can close this window: Ramble keeps downloading and tells you when it's ready."
+                              : "Already on this Mac. Loading them takes a few seconds.",
                       done: state.isReady) {
                 ForEach(state.downloads.keys.sorted(), id: \.self) { name in
                     let fraction = state.downloads[name] ?? 0
@@ -101,8 +120,8 @@ struct SetupView: View {
             }
 
             HStack {
-                Text("Settings: right-click the menu bar icon.")
-                    .font(.caption).foregroundStyle(.secondary)
+                // Also reachable here because a full menu bar can hide Ramble's icon.
+                Button("Settings…") { Windows.showSettings(state) }
                 Spacer()
                 Button(allDone ? "Done" : "Close") { Windows.close("setup") }
                     .keyboardShortcut(.defaultAction)

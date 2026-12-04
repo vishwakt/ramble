@@ -121,6 +121,7 @@ final class AppState: ObservableObject {
 
     /// Hotkey, permissions and models. Not called in --file test mode.
     func startInteractive() {
+        if AppMover.offerIfNeeded() { exit(0) }  // the copy in Applications opens instead
         records = Stats.load()
         overlay = OverlayController(state: self)
         statusItem = StatusItemController(state: self)
@@ -155,6 +156,12 @@ final class AppState: ObservableObject {
         loadCleaner()
     }
 
+    /// After the setup guide closes, opens the menu bar panel so the user sees where Ramble lives.
+    func showMenuBarPanel() {
+        guard statusItem?.showPanel() == false else { return }
+        announce("Ramble's icon is hidden · open Ramble again")
+    }
+
     private func updateOverlay() {
         overlay?.setVisible([.recording, .transcribing, .cleaning].contains(status) || announcement != nil)
     }
@@ -180,8 +187,8 @@ final class AppState: ObservableObject {
         hotkey = nil  // remove the old monitors before adding new ones
         hotkey = HotkeyMonitor(
             key: hotkeyKey,
-            onPress: { [weak self] in self?.handle(self?.gesture.press(at: Self.now)) },
-            onRelease: { [weak self] in self?.handle(self?.gesture.release(at: Self.now)) })
+            onPress: { [weak self] time in self?.handle(self?.gesture.press(at: time)) },
+            onRelease: { [weak self] time in self?.handle(self?.gesture.release(at: time)) })
     }
 
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }

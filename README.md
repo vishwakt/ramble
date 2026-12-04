@@ -70,9 +70,9 @@ Things to try:
 
 ## Get started
 
-1. **Download** the latest `Ramble-<version>.zip` from [Releases](https://github.com/vishwakt/ramble/releases/latest). Double-click it to unzip.
-2. **Move** `Ramble.app` into your Applications folder, then open it. Ramble is signed and notarized by Apple, so it opens like any other app.
-3. **Look for the waveform icon in the menu bar** at the top of the screen. Ramble lives there, not in the Dock.
+1. **Download** [Ramble.zip](https://github.com/vishwakt/ramble/releases/latest/download/Ramble.zip). Safari unzips it for you; in other browsers, double-click it in Downloads.
+2. **Open Ramble** from Downloads. It asks to move itself into your Applications folder: click **Move to Applications**. Ramble is signed and notarized by Apple, so it opens like any other app.
+3. **Look for the Ramble icon <img src="docs/images/menubar-icon.png" height="18" alt="Ramble menu bar icon"> in the menu bar** at the top right of the screen. Ramble lives there, not in the Dock, and has no window of its own. If your menu bar is full, macOS may hide the icon (on MacBooks, behind the camera notch); open Ramble again from Applications to reach the guide and Settings.
 4. **Follow the setup guide** that opens. (If Ramble was on this Mac before and everything is still set up, you see "Ramble is ready" at the bottom of the screen instead.) The guide walks you through four steps and ticks each one off as you finish it:
    - **Microphone:** click Allow.
    - **Accessibility:** click Open Accessibility Settings and turn Ramble on. Ramble needs this to notice the hotkey in other apps and to paste for you.

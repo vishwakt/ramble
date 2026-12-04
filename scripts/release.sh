@@ -43,4 +43,6 @@ rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
 spctl --assess --type execute -vv "$app"
 echo "SHA-256: $(shasum -a 256 "$zip" | cut -d' ' -f1)"
-echo "Release ready: $zip"
+# A copy with a fixed name, so https://github.com/vishwakt/ramble/releases/latest/download/Ramble.zip always works.
+cp "$zip" build/Ramble.zip
+echo "Release ready: $zip and build/Ramble.zip (upload both to the GitHub release)"

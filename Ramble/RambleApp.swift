@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct RambleApp: App {
     @StateObject private var state: AppState
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     init() {
         let args = CommandLine.arguments
@@ -23,6 +24,7 @@ struct RambleApp: App {
         } else {
             let state = AppState()
             _state = StateObject(wrappedValue: state)
+            AppDelegate.state = state
             DispatchQueue.main.async { state.startInteractive() }
         }
     }
@@ -245,5 +247,16 @@ enum TestMode {
         }
         if let error { throw error }
         return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
+    }
+}
+
+/// Opening Ramble again while it runs (double-clicking it in Finder, say) shows the setup guide,
+/// since a menu bar app has no window of its own to bring forward.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static weak var state: AppState?
+
+    @MainActor func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if let state = Self.state { Windows.showSetup(state) }
+        return false
     }
 }

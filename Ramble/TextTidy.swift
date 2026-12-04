@@ -18,4 +18,15 @@ enum TextTidy {
             // "25 percent" -> "25%"
             .replacingOccurrences(of: #"(\d)\s+percent\b"#, with: "$1%", options: [.regularExpression, .caseInsensitive])
     }
+
+    /// Small cleanup models sometimes hand the whole transcript back in quotes, as if quoting it.
+    /// Drops quotes around the whole text unless the transcript itself started with one.
+    static func unquote(_ output: String, input: String) -> String {
+        for (open, close) in [("\"", "\""), ("\u{201C}", "\u{201D}")]
+        where output.count > 2 && output.hasPrefix(open) && output.hasSuffix(close) && !input.hasPrefix(open) {
+            let inner = output.dropFirst().dropLast()
+            if !inner.contains(open) && !inner.contains(close) { return String(inner) }
+        }
+        return output
+    }
 }

@@ -9,7 +9,7 @@ enum Screenshots {
         let dir = URL(fileURLWithPath: folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        let state = AppState(speech: .parakeetV3, cleanup: CleanupModel.all[1].id, dictionary: [
+        let state = AppState(speech: .parakeetV3, cleanup: CleanupModel.qwen25, dictionary: [
             DictionaryEntry(term: "Kubernetes"),
             DictionaryEntry(term: "Claude Code", heardAs: ["cloud code"]),
             DictionaryEntry(term: "Kowalczyk", heardAs: ["cove all chick"]),

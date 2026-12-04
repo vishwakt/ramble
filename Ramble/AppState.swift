@@ -76,6 +76,7 @@ final class AppState: ObservableObject {
     private var vocabularyTask: Task<Void, Never>?
     private var loadingNames: Set<String> = []
     private var downloadedThisLaunch = false
+    private var announceWhenReady = false
 
     enum CleanerSpec: Equatable {
         case mlx(String)
@@ -111,7 +112,7 @@ final class AppState: ObservableObject {
          server: (url: String, model: String)? = nil) {
         self.dictionary = PersonalDictionary.merged(dictionary ?? PersonalDictionary.load())
         speechModel = speech ?? SpeechModel(rawValue: defaults.string(forKey: "speechModel") ?? "") ?? .parakeetV3
-        cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.all[1].id
+        cleanupChoice = cleanup ?? defaults.string(forKey: "cleanupChoice") ?? CleanupModel.defaultID
         customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""
         serverURL = server?.url ?? defaults.string(forKey: "serverURL") ?? "http://localhost:11434/v1"
         serverModel = server?.model ?? defaults.string(forKey: "serverModel") ?? ""
@@ -141,10 +142,14 @@ final class AppState: ObservableObject {
                 self.installHotkey()
             }
         }
-        // Until Ramble has both permissions it cannot work, so the guide opens at every launch until then.
-        if firstRun || !accessibilityOK || Permissions.microphone != .authorized {
+        // A menu bar app shows no window when opened, so every launch shows something: the guide while
+        // anything is missing (macOS keeps permissions and models after the app is deleted, so a reinstall
+        // may need nothing), and otherwise a "ready" message once the models are loaded.
+        if firstRun || !setupComplete {
             defaults.set(true, forKey: "setupShown")
             Windows.showSetup(self)
+        } else {
+            announceWhenReady = true
         }
         loadSpeech()
         loadCleaner()
@@ -294,12 +299,22 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Permissions, the fn key setting and the chosen models are all in place.
+    private var setupComplete: Bool {
+        let fnBlocked = hotkeyKey == .fn && !FnKey.isFree
+        var cleanupMissing = false
+        if case .mlx(let id) = cleanerSpec { cleanupMissing = !HuggingFaceCache.hasModel(id) }
+        return accessibilityOK && Permissions.microphone == .authorized && !fnBlocked
+            && speechModel.isDownloaded && !cleanupMissing
+    }
+
     private func refreshReady() {
         let cleanerPending = cleanerSpec != nil && cleaner == nil
         guard transcriber != nil && !cleanerPending else { return }
         status = .ready
-        if downloadedThisLaunch {  // the user has been waiting, so tell them
+        if downloadedThisLaunch || announceWhenReady {  // the user has been waiting, or just opened Ramble
             downloadedThisLaunch = false
+            announceWhenReady = false
             announce("Ramble is ready · hold \(hotkeyKey.shortName) to talk")
         }
     }
@@ -371,9 +386,9 @@ final class AppState: ObservableObject {
         if let cleaner, !raw.isEmpty {
             status = .cleaning
             let start = clock.now
-            cleaned = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
-            // In case the model changed a spelling back or left stray punctuation.
-            cleaned = TextTidy.apply(PersonalDictionary.apply(dictionary, to: cleaned))
+            let output = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
+            // In case the model quoted the text, changed a spelling back or left stray punctuation.
+            cleaned = TextTidy.apply(PersonalDictionary.apply(dictionary, to: TextTidy.unquote(output, input: cleaned)))
             cleanupMs = (clock.now - start).milliseconds
         }
         return Dictation(raw: raw, cleaned: cleaned, audioSeconds: audioSeconds, speechMs: speechMs, cleanupMs: cleanupMs)

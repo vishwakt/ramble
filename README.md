@@ -48,13 +48,13 @@ Right-click the menu bar icon (or click the gear in its panel) and choose **Sett
 | Check for updates automatically | on or off; right-click the menu bar icon for **Check for Updates…** any time | on |
 | Hotkey | fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, Right ⌃ Control | fn |
 | Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
-| Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen3 4B |
+| Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen2.5 1.5B (smallest download) |
 | Personal dictionary | names, jargon and spellings, plus what Ramble mishears them as | empty |
 | Storage | see the models on your Mac and how much space each one takes; delete the ones you no longer use | |
 
 Things to try:
 
-- **Pick the speed you want.** Cleanup off pastes in about 0.1 seconds. Qwen2.5 1.5B is the quickest cleanup; Qwen3 4B is the most careful.
+- **Pick the speed you want.** Cleanup off pastes in about 0.1 seconds. Qwen2.5 1.5B, the default, is the quickest cleanup and the smallest download; Qwen3 4B is slower but the most careful, so switch to it if cleanup drops a word you meant.
 - **Teach it your words.** Add your name, your company and your tools to the dictionary. If Ramble keeps typing "cloud code", add `Claude Code` with "heard as" `cloud code`.
 - **Save your email address.** Add it as a dictionary word, with how you say it as "heard as", for example `jane t at gmail dot com`.
 - **Dictate punctuation and layout.** Say "question mark", "comma", "new line" or "new paragraph".
@@ -73,14 +73,14 @@ Things to try:
 1. **Download** the latest `Ramble-<version>.zip` from [Releases](https://github.com/vishwakt/ramble/releases/latest). Double-click it to unzip.
 2. **Move** `Ramble.app` into your Applications folder, then open it. Ramble is signed and notarized by Apple, so it opens like any other app.
 3. **Look for the waveform icon in the menu bar** at the top of the screen. Ramble lives there, not in the Dock.
-4. **Follow the setup guide** that opens. It walks you through four steps and ticks each one off as you finish it:
+4. **Follow the setup guide** that opens. (If Ramble was on this Mac before and everything is still set up, you see "Ramble is ready" at the bottom of the screen instead.) The guide walks you through four steps and ticks each one off as you finish it:
    - **Microphone:** click Allow.
    - **Accessibility:** click Open Accessibility Settings and turn Ramble on. Ramble needs this to notice the hotkey in other apps and to paste for you.
    - **fn key:** in Keyboard settings, set "Press 🌐 key to" to **Do Nothing**. (Or switch to Right ⌥ Option.)
-   - **Models:** Ramble downloads its speech and cleanup models, about 2.6 GB. This can take a few minutes. You can close the guide: when the models are ready, a message at the bottom of the screen says so.
+   - **Models:** Ramble downloads its speech and cleanup models, about 1.3 GB. This can take a few minutes. You can close the guide: when the models are ready, a message at the bottom of the screen says so.
 5. **Try it.** Click into any text field, such as a note, an email or a chat. Hold fn, say something, and let go. Your words appear where the cursor is.
 
-You can reopen the guide any time: right-click the menu bar icon and choose **Setup Guide…**.
+You can reopen the guide any time: open Ramble again from Applications, or right-click the menu bar icon and choose **Setup Guide…**.
 
 | Gesture | What happens |
 |---|---|
@@ -123,10 +123,10 @@ xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS
 | Cleanup model | License | Size |
 |---|---|---|
 | Off | | |
-| Qwen3 4B Instruct (default) | Apache 2.0 | ~2.1 GB |
+| Qwen3 4B Instruct | Apache 2.0 | ~2.1 GB |
 | Llama 3.2 3B Instruct | Llama 3.2 Community | ~1.7 GB |
 | Gemma 4 E2B | Gemma | ~3.3 GB |
-| Qwen2.5 1.5B Instruct | Apache 2.0 | ~0.8 GB |
+| Qwen2.5 1.5B Instruct (default) | Apache 2.0 | ~0.8 GB |
 | Custom | any `mlx-community` instruct model | |
 | Ollama or LM Studio | any model you already run there | none, uses your server |
 

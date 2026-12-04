@@ -16,7 +16,11 @@ final class AppState: ObservableObject {
     }
 
     @Published var status: Status = .loading("Starting…") {
-        didSet { overlay?.setVisible([.recording, .transcribing, .cleaning].contains(status)) }
+        didSet { updateOverlay() }
+    }
+    /// A short message shown in the pill, such as "Ramble is ready".
+    @Published private(set) var announcement: String? {
+        didSet { updateOverlay() }
     }
     @Published var last: Dictation?
     @Published var accessibilityOK = Permissions.accessibilityGranted(prompt: false)
@@ -69,6 +73,7 @@ final class AppState: ObservableObject {
     private var gestureTimer: Timer?
     private var vocabularyTask: Task<Void, Never>?
     private var loadingNames: Set<String> = []
+    private var downloadedThisLaunch = false
 
     enum CleanerSpec: Equatable {
         case mlx(String)
@@ -108,7 +113,7 @@ final class AppState: ObservableObject {
         customCleanupID = defaults.string(forKey: "customCleanupID") ?? ""
         serverURL = server?.url ?? defaults.string(forKey: "serverURL") ?? "http://localhost:11434/v1"
         serverModel = server?.model ?? defaults.string(forKey: "serverModel") ?? ""
-        hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .rightOption
+        hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .fn
     }
 
     /// Hotkey, permissions and models. Not called in --file test mode.
@@ -120,7 +125,9 @@ final class AppState: ObservableObject {
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.audioLevel = level }
         }
-        accessibilityOK = Permissions.accessibilityGranted(prompt: true)
+        // The first time, the setup window asks for each permission with an explanation.
+        let firstRun = !defaults.bool(forKey: "setupShown")
+        accessibilityOK = Permissions.accessibilityGranted(prompt: !firstRun)
         installHotkey()
         // macOS only delivers other apps' key events once Accessibility is granted, so re-arm when it is.
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -130,9 +137,35 @@ final class AppState: ObservableObject {
                 self.installHotkey()
             }
         }
-        Task { _ = await Permissions.requestMicrophone() }
+        if firstRun {
+            defaults.set(true, forKey: "setupShown")
+            Windows.showSetup(self)
+        } else {
+            Task { _ = await Permissions.requestMicrophone() }
+        }
         loadSpeech()
         loadCleaner()
+    }
+
+    private func updateOverlay() {
+        overlay?.setVisible([.recording, .transcribing, .cleaning].contains(status) || announcement != nil)
+    }
+
+    /// Shows a message in the pill for a few seconds.
+    func announce(_ text: String) {
+        announcement = text
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if announcement == text { announcement = nil }
+        }
+    }
+
+    /// True once the models are loaded (it stays true while dictating).
+    var isReady: Bool {
+        switch status {
+        case .loading, .error: false
+        default: true
+        }
     }
 
     private func installHotkey() {
@@ -237,6 +270,7 @@ final class AppState: ObservableObject {
         let percent = Int(fraction * 100)
         if let old = downloads[name], percent <= Int(old * 100) { return }  // only ever move forward
         downloads[name] = fraction
+        if percent < 100 { downloadedThisLaunch = true }
         if percent >= 100 {
             status = .loading("Preparing \(name)…")
         } else {
@@ -256,7 +290,12 @@ final class AppState: ObservableObject {
 
     private func refreshReady() {
         let cleanerPending = cleanerSpec != nil && cleaner == nil
-        if transcriber != nil && !cleanerPending { status = .ready }
+        guard transcriber != nil && !cleanerPending else { return }
+        status = .ready
+        if downloadedThisLaunch {  // the user has been waiting, so tell them
+            downloadedThisLaunch = false
+            announce("Ramble is ready · hold \(hotkeyKey.shortName) to talk")
+        }
     }
 
     // MARK: Dictation
@@ -358,6 +397,12 @@ extension AppState {
         self.records = records
         self.last = last
         status = .ready
+    }
+
+    /// Sample download progress for the setup window screenshot.
+    func useSampleDownloads(_ downloads: [String: Double]) {
+        self.downloads = downloads
+        status = downloads.isEmpty ? .ready : .loading("Downloading")
     }
 }
 

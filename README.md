@@ -26,9 +26,9 @@
 
 ## What it does
 
-- **Hold-to-talk in any app.** Hold Right ⌥ Option, speak, release. The text is pasted where your cursor is.
-- **Hands-free for longer thoughts.** Double-tap Right ⌥ to keep listening without holding the key. Tap it once more to finish.
-- **Your choice of key.** Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command, or Right ⌃ Control on external keyboards (MacBooks don't have one).
+- **Hold-to-talk in any app.** Hold fn (🌐), speak, release. The text is pasted where your cursor is.
+- **Hands-free for longer thoughts.** Double-tap the key to keep listening without holding the key. Tap it once more to finish.
+- **Your choice of key.** fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, or Right ⌃ Control on external keyboards (MacBooks don't have one).
 - **See that it is listening.** A small pill at the bottom of the screen ripples with your voice while Ramble listens, glows while you are hands-free, and settles while it transcribes.
 - **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
@@ -45,7 +45,7 @@ Right-click the menu bar icon (or click the gear in its panel) and choose **Sett
 | Setting | Choices | Default |
 |---|---|---|
 | Open Ramble when you log in | on or off | on |
-| Hotkey | Right ⌥ Option, fn (🌐 Globe), Right ⌘ Command, Right ⌃ Control | Right ⌥ Option |
+| Hotkey | fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, Right ⌃ Control | fn |
 | Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
 | Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen3 4B |
 | Personal dictionary | names, jargon and spellings, plus what Ramble mishears them as | empty |
@@ -66,14 +66,30 @@ Things to try:
 - A Mac with Apple Silicon (M1 or later), macOS 14 or later
 - 1 to 4 GB of disk for the models you choose (downloaded on first use)
 
-## Install
+## Get started
 
-### Download
+1. **Download** the latest `Ramble-<version>.zip` from [Releases](https://github.com/vishwakt/ramble/releases/latest). Double-click it to unzip.
+2. **Move** `Ramble.app` into your Applications folder, then open it. Ramble is signed and notarized by Apple, so it opens like any other app.
+3. **Look for the waveform icon in the menu bar** at the top of the screen. Ramble lives there, not in the Dock.
+4. **Follow the setup guide** that opens. It walks you through four steps and ticks each one off as you finish it:
+   - **Microphone:** click Allow.
+   - **Accessibility:** click Open Accessibility Settings and turn Ramble on. Ramble needs this to notice the hotkey in other apps and to paste for you.
+   - **fn key:** in Keyboard settings, set "Press 🌐 key to" to **Do Nothing**. (Or switch to Right ⌥ Option.)
+   - **Models:** Ramble downloads its speech and cleanup models, about 2.6 GB. This can take a few minutes. You can close the guide: when the models are ready, a message at the bottom of the screen says so.
+5. **Try it.** Click into any text field, such as a note, an email or a chat. Hold fn, say something, and let go. Your words appear where the cursor is.
 
-1. Download the latest `Ramble-<version>.zip` from [Releases](https://github.com/vishwakt/ramble/releases/latest), unzip it, and move `Ramble.app` to Applications.
-2. Open it. Ramble is signed and notarized by Apple, so it opens like any other app.
+You can reopen the guide any time: right-click the menu bar icon and choose **Setup Guide…**.
 
-### Build from source
+| Gesture | What happens |
+|---|---|
+| Hold fn, talk, release | Records while held, then pastes |
+| Double-tap fn | Starts hands-free recording |
+| Tap fn (while hands-free) | Stops, then pastes |
+| A single quick tap | Ignored |
+
+fn is the default key. If you prefer Right ⌥ Option, Right ⌘ Command or Right ⌃ Control, pick it under **Hotkey** in Settings. For fn, the setup guide asks you to set System Settings > Keyboard > "Press 🌐 key to" to **Do Nothing**, so macOS does not open the emoji picker or switch input sources, and to make sure no other dictation app is using fn.
+
+## Build from source
 
 You need Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
@@ -92,22 +108,6 @@ To work in Xcode, run `xcodegen generate` and open `Ramble.xcodeproj`. Run the u
 ```bash
 xcodegen generate && xcodebuild test -scheme Ramble -destination "platform=macOS,arch=arm64" -skipMacroValidation
 ```
-
-## First run
-
-1. A waveform icon appears in the menu bar. Click it for your stats and last dictation. Right-click it (or click the gear) for **Settings**, where you choose the hotkey and models.
-2. Allow **Microphone** access when asked.
-3. Allow **Accessibility** access (System Settings > Privacy & Security > Accessibility > Ramble). Ramble needs it to see the hotkey in other apps and to paste for you.
-4. Wait for the status to say **Ready**. The first launch downloads the default models (about 2.6 GB) and shows the progress. Then hold Right Option and talk.
-
-| Gesture | What happens |
-|---|---|
-| Hold Right ⌥, talk, release | Records while held, then pastes |
-| Double-tap Right ⌥ | Starts hands-free recording |
-| Tap Right ⌥ (while hands-free) | Stops, then pastes |
-| A single quick tap | Ignored |
-
-To use a different key, pick it under **Hotkey** in Settings. If you choose **fn**, also set System Settings > Keyboard > "Press 🌐 key to" to **Do Nothing**, so macOS does not open the emoji picker or switch input sources, and make sure no other dictation app is using fn.
 
 ## Models
 
@@ -189,7 +189,7 @@ Each line is printed as heard and as written, with the cleanup time.
 ## How it works
 
 ```
-Right ⌥ held ─► microphone (16 kHz) ─► speech model (Core ML, Neural Engine)
+fn held ─► microphone      (16 kHz) ─► speech model (Core ML, Neural Engine)
                                           │
                                           ▼
               paste with ⌘V ◄─ cleanup LLM (MLX, GPU), optional

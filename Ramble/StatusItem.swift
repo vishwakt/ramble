@@ -46,6 +46,7 @@ final class StatusItemController: NSObject {
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Edit Dictionary…", action: #selector(openDictionary), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Setup Guide…", action: #selector(openSetup), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Ramble", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
@@ -53,6 +54,7 @@ final class StatusItemController: NSObject {
 
     @objc private func openSettings() { Windows.showSettings(state) }
     @objc private func openDictionary() { Windows.showDictionary(state) }
+    @objc private func openSetup() { Windows.showSetup(state) }
 }
 
 /// Ramble's regular windows. A menu-bar app has no Dock icon, so each one brings the app forward.
@@ -62,6 +64,14 @@ enum Windows {
 
     static func showSettings(_ state: AppState) {
         show("settings", title: "Ramble Settings", resizable: false) { SettingsView().environmentObject(state) }
+    }
+
+    static func showSetup(_ state: AppState) {
+        show("setup", title: "Set Up Ramble", resizable: false) { SetupView().environmentObject(state) }
+    }
+
+    static func close(_ id: String) {
+        open[id]?.close()
     }
 
     static func showDictionary(_ state: AppState) {

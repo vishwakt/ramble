@@ -85,7 +85,10 @@ struct OverlayView: View {
     }
 
     private var liveMode: PillMode? {
-        switch state.status {
+        if let message = state.announcement, ![.recording, .transcribing, .cleaning].contains(state.status) {
+            return .message(message)
+        }
+        return switch state.status {
         case .recording: state.handsFree ? .handsFree(key: state.hotkeyKey.shortName) : .listening
         case .transcribing: .working("Transcribing")
         case .cleaning: .working("Cleaning up")
@@ -98,9 +101,15 @@ enum PillMode: Equatable {
     case listening
     case handsFree(key: String)
     case working(String)
+    case message(String)  // a notice such as "Ramble is ready", with a calm wave
 
     var isHandsFree: Bool { if case .handsFree = self { true } else { false } }
-    var isWorking: Bool { if case .working = self { true } else { false } }
+    var isWorking: Bool {
+        switch self {
+        case .working, .message: true
+        default: false
+        }
+    }
 }
 
 /// How tall the wave is and where each of its lines is in its swing.
@@ -175,6 +184,7 @@ struct Pill: View {
         case .listening: nil
         case .handsFree(let key): "Hands-free · tap \(key) to finish"
         case .working(let text): text + "…"
+        case .message(let text): text
         }
     }
 

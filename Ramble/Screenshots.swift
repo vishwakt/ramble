@@ -31,6 +31,11 @@ enum Screenshots {
             save(SettingsView(launchAtLogin: true).environmentObject(state), appearance, dir.appendingPathComponent("settings-\(name).png"))
         }
 
+        state.useSampleDownloads(["Qwen3 4B Instruct": 0.42, "Parakeet TDT v3 (25 languages)": 1])
+        save(SetupView().environmentObject(state), .aqua, dir.appendingPathComponent("setup-downloading.png"))
+        state.useSampleDownloads([:])
+        save(SetupView().environmentObject(state), .darkAqua, dir.appendingPathComponent("setup-ready.png"))
+
         let motion = WaveMotion()
         var wave = WaveState()
         for i in 0..<60 { wave = motion.step(level: 0.05 + 0.04 * Float(sin(Double(i) / 3)), at: Double(i) / 30) }
@@ -40,6 +45,9 @@ enum Screenshots {
         for i in 60..<90 { wave = motion.step(level: nil, at: Double(i) / 30) }
         save(Pill(mode: .working("Cleaning up"), wave: wave, time: 3).padding(30), .darkAqua,
              dir.appendingPathComponent("pill-cleaning.png"))
+
+        save(Pill(mode: .message("Ramble is ready · hold fn to talk"), wave: wave, time: 3).padding(30), .darkAqua,
+             dir.appendingPathComponent("pill-ready.png"))
 
         print("Saved screenshots to \(dir.path)")
         exit(0)

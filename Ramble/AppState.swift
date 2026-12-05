@@ -41,6 +41,12 @@ final class AppState: ObservableObject {
             idlePillHiddenUntil = nil  // turning it on (or off) in Settings ends "hide for an hour"
         }
     }
+    /// A short tone when the microphone goes live, the moment the pill turns from grey to color.
+    @Published var playsListeningSound: Bool {
+        didSet { defaults.set(playsListeningSound, forKey: "playsListeningSound") }
+    }
+    private let listeningSound: NSSound? = Bundle.main.url(forResource: "listening", withExtension: "wav")
+        .flatMap { NSSound(contentsOf: $0, byReference: false) }
     /// Set by "Hide for an Hour" in the tiny pill's right-click menu. Kept across restarts.
     @Published private(set) var idlePillHiddenUntil: Date? {
         didSet {
@@ -147,6 +153,7 @@ final class AppState: ObservableObject {
         serverModel = server?.model ?? defaults.string(forKey: "serverModel") ?? ""
         hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .fn
         showIdlePill = defaults.object(forKey: "showIdlePill") as? Bool ?? true
+        playsListeningSound = defaults.object(forKey: "playsListeningSound") as? Bool ?? true
         idlePillHiddenUntil = (defaults.object(forKey: "idlePillHiddenUntil") as? Date).flatMap { $0 > Date() ? $0 : nil }
     }
 
@@ -453,6 +460,7 @@ final class AppState: ObservableObject {
     private func microphoneLive() {
         guard status == .recording, !micLive else { return }
         micLive = true
+        if playsListeningSound { listeningSound?.stop(); listeningSound?.play() }
         Self.log.notice("Microphone live \(self.secondsSince(self.pressedAt), privacy: .public) after the key press")
     }
 

@@ -165,22 +165,22 @@ enum Showcase {
         .frame(width: 1200, height: 190)
     }
 
-    /// Settings, with the menu bar panel open in front of it.
+    /// The menu bar panel and Settings, side by side.
     static func panelAndSettings(state: AppState, stored: [StoredModel]) -> some View {
         ZStack(alignment: .topLeading) {
             backdrop
             WindowFrame(title: "Ramble Settings") {
                 SettingsView(launchAtLogin: true, sampleStored: stored).environmentObject(state)
             }
-            .offset(x: 500, y: 60)
+            .offset(x: 564, y: 60)
             MenuView().environmentObject(state)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.12)))
                 .shadow(color: .black.opacity(0.5), radius: 30, y: 14)
-                .offset(x: 190, y: 210)
+                .offset(x: 156, y: 260)
         }
-        .frame(width: 1200, height: 900, alignment: .topLeading)
+        .frame(width: 1200, height: 890, alignment: .topLeading)
     }
 }
 

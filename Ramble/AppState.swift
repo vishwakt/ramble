@@ -35,7 +35,19 @@ final class AppState: ObservableObject {
     /// A tiny pill stays at the bottom of the screen between dictations: dim while the models load,
     /// lit when Ramble is ready.
     @Published var showIdlePill: Bool {
-        didSet { defaults.set(showIdlePill, forKey: "showIdlePill"); updateOverlay() }
+        didSet {
+            defaults.set(showIdlePill, forKey: "showIdlePill")
+            if !showIdlePill { announce("Pill hidden · turn it back on in Settings") }
+            idlePillHiddenUntil = nil  // turning it on (or off) in Settings ends "hide for an hour"
+        }
+    }
+    /// Set by "Hide for an Hour" in the tiny pill's right-click menu. Kept across restarts.
+    @Published private(set) var idlePillHiddenUntil: Date? {
+        didSet {
+            defaults.set(idlePillHiddenUntil, forKey: "idlePillHiddenUntil")
+            scheduleIdlePillReturn()
+            updateOverlay()
+        }
     }
     @Published private(set) var records: [DictationRecord] = []
     @Published var dictionary: [DictionaryEntry] {
@@ -91,6 +103,7 @@ final class AppState: ObservableObject {
     private var announceWhenReady = false
     private var lastUse: ContinuousClock.Instant?
     private var pressedAt: ContinuousClock.Instant?
+    private var idlePillTimer: Timer?
     private var loadStarts: [String: ContinuousClock.Instant] = [:]
     private let launchedAt = ContinuousClock.now
 
@@ -134,6 +147,7 @@ final class AppState: ObservableObject {
         serverModel = server?.model ?? defaults.string(forKey: "serverModel") ?? ""
         hotkeyKey = HotkeyKey(rawValue: defaults.string(forKey: "hotkeyKey") ?? "") ?? .fn
         showIdlePill = defaults.object(forKey: "showIdlePill") as? Bool ?? true
+        idlePillHiddenUntil = (defaults.object(forKey: "idlePillHiddenUntil") as? Date).flatMap { $0 > Date() ? $0 : nil }
     }
 
     /// Hotkey, permissions and models. Not called in --file test mode.
@@ -141,6 +155,7 @@ final class AppState: ObservableObject {
         if AppMover.offerIfNeeded() { exit(0) }  // the copy in Applications opens instead
         records = Stats.load()
         overlay = OverlayController(state: self)
+        scheduleIdlePillReturn()
         updateOverlay()
         statusItem = StatusItemController(state: self)
         updater = Updater(state: self)
@@ -186,7 +201,26 @@ final class AppState: ObservableObject {
 
     private func updateOverlay() {
         overlay?.update(active: [.recording, .transcribing, .cleaning].contains(status) || announcement != nil,
-                        idle: showIdlePill)
+                        idle: showIdlePill && idlePillHiddenUntil == nil)
+    }
+
+    func hideIdlePill(for duration: Duration) {
+        idlePillHiddenUntil = Date().addingTimeInterval(Double(duration.components.seconds))
+    }
+
+    func showIdlePillNow() {
+        idlePillHiddenUntil = nil
+    }
+
+    private func scheduleIdlePillReturn() {
+        idlePillTimer?.invalidate()
+        guard let until = idlePillHiddenUntil else { return }
+        // A timer on the clock time, so it still fires on time after the Mac sleeps.
+        let timer = Timer(fire: until, interval: 0, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.idlePillHiddenUntil = nil }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        idlePillTimer = timer
     }
 
     /// Readies the microphone so the first press starts recording sooner. Once permission is granted.

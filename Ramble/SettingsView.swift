@@ -33,6 +33,13 @@ struct SettingsView: View {
                 Toggle("Check for updates automatically", isOn: $checksForUpdates)
                     .onChange(of: checksForUpdates) { _, on in state.updater?.automaticallyChecks = on }
                 Toggle("Show a small pill at the bottom of the screen when idle", isOn: $state.showIdlePill)
+                if state.showIdlePill, let until = state.idlePillHiddenUntil {
+                    HStack {
+                        Text("Hidden until \(until.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Show Now") { state.showIdlePillNow() }.controlSize(.small)
+                    }
+                }
 
                 Picker("Hotkey", selection: $state.hotkeyKey) {
                     ForEach(HotkeyKey.allCases) { Text($0.name).tag($0) }

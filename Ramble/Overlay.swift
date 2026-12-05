@@ -1,38 +1,61 @@
 import AppKit
 import SwiftUI
 
-/// A small pill near the bottom of the screen while Ramble listens or works, and (unless turned off)
-/// a tiny one there in between, lit when Ramble is ready.
-/// It never takes focus, so the paste still lands in the app you were using.
+/// The pill near the bottom of the screen while Ramble listens or works, and (unless hidden) a tiny one
+/// there in between, lit when Ramble is ready.
+/// Neither takes focus, so the paste still lands in the app you were using. The dictation pill lets
+/// clicks pass through; the tiny one takes a right-click, to hide it.
 @MainActor
 final class OverlayController {
-    private let panel: NSPanel
     private let model = OverlayModel()
-    private var wantsVisible = false
+    private let dictation: FloatingPanel
+    private let idle: FloatingPanel
 
     init(state: AppState) {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 76),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false  // the pill draws its own soft shadow
-        panel.level = .statusBar
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.alphaValue = 0
-        panel.contentView = NSHostingView(rootView: OverlayView(model: model).environmentObject(state))
+        dictation = FloatingPanel(size: NSSize(width: 440, height: 76), clickable: false,
+                                  content: NSHostingView(rootView: OverlayView(model: model).environmentObject(state)))
+        idle = FloatingPanel(size: NSSize(width: 64, height: 25), clickable: true,
+                             content: NSHostingView(rootView: IdlePillMenu().environmentObject(state)))
+        dictation.onHidden = { [model] in model.isShown = false }  // removes the animated view while hidden
     }
 
     /// `active`: Ramble is listening, working or has a message. `idle`: show the tiny pill otherwise.
-    func update(active: Bool, idle: Bool) {
-        model.showsIdle = idle
-        if active { place() }  // on the screen in use when a dictation starts
-        let visible = active || idle
+    func update(active: Bool, idle showIdle: Bool) {
+        if active { model.isShown = true }
+        dictation.show(active, bottom: 20)
+        idle.show(showIdle && !active, bottom: 14)  // just above the Dock
+    }
+}
+
+/// A borderless panel above other windows on every Space, faded in and out.
+@MainActor
+private final class FloatingPanel {
+    private let panel: NSPanel
+    private var wantsVisible = false
+    var onHidden: (() -> Void)?
+
+    init(size: NSSize, clickable: Bool, content: NSView) {
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false  // the pills draw their own soft shadows
+        panel.level = .statusBar
+        panel.ignoresMouseEvents = !clickable
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.alphaValue = 0
+        panel.contentView = content
+    }
+
+    /// `bottom`: the gap between the panel and the bottom of the screen's usable area (above the Dock).
+    func show(_ visible: Bool, bottom: CGFloat) {
+        if visible, let screen = NSScreen.main {  // the screen in use when it appears
+            let f = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + bottom))
+        }
         guard visible != wantsVisible else { return }
         wantsVisible = visible
         if visible {
-            place()
-            model.isShown = true
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.16
@@ -46,27 +69,37 @@ final class OverlayController {
                 MainActor.assumeIsolated {
                     guard let self, !self.wantsVisible else { return }
                     self.panel.orderOut(nil)
-                    self.model.isShown = false  // removes the animated view, so nothing runs while hidden
+                    self.onHidden?()
                 }
             })
         }
-    }
-
-    private func place() {
-        guard let screen = NSScreen.main else { return }
-        let f = screen.visibleFrame
-        panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + 20))
     }
 }
 
 @MainActor
 final class OverlayModel: ObservableObject {
     @Published var isShown = false
-    @Published var showsIdle = false
+}
+
+/// The tiny pill, with a right-click menu to hide it for an hour or for good.
+struct IdlePillMenu: View {
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        IdlePill(ready: state.isReady)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())  // a bigger target than the pill itself
+            .help(state.isReady ? "Ramble is ready · right-click to hide" : "Ramble is loading")
+            .contextMenu {
+                Button("Hide for an Hour") { state.hideIdlePill(for: .seconds(3600)) }
+                Button("Don't Show Again") { state.showIdlePill = false }
+                Divider()
+                Button("Settings…") { Windows.showSettings(state) }
+            }
+    }
 }
 
 /// Reads the app state and drives the pill once per display frame while Ramble listens or works.
-/// The idle pill is still, so nothing redraws between dictations.
 struct OverlayView: View {
     @ObservedObject var model: OverlayModel
     @EnvironmentObject var state: AppState
@@ -81,11 +114,6 @@ struct OverlayView: View {
                     Pill(mode: mode, wave: motion.step(level: level, at: time), time: time)
                 }
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
-            } else if model.isShown && model.showsIdle {
-                IdlePill(ready: state.isReady)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 2)  // close to the Dock, clear of the app above
-                    .transition(.opacity)
             }
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: liveMode == nil)
@@ -107,6 +135,7 @@ struct OverlayView: View {
 }
 
 /// The tiny pill between dictations: faint while the models load, lit once Ramble is ready.
+/// Still, so nothing redraws between dictations.
 struct IdlePill: View {
     let ready: Bool
 
@@ -124,7 +153,6 @@ struct IdlePill: View {
             .frame(width: 40, height: 9)
             .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
             .animation(.easeInOut(duration: 0.4), value: ready)
-            .help(ready ? "Ramble is ready" : "Ramble is loading")
     }
 }
 

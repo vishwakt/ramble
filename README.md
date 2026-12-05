@@ -29,7 +29,7 @@
 - **Hold-to-talk in any app.** Hold fn (🌐), speak, release. The text is pasted where your cursor is.
 - **Hands-free for longer thoughts.** Double-tap the key to keep listening without holding the key. Tap it once more to finish.
 - **Your choice of key.** fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, or Right ⌃ Control on external keyboards (MacBooks don't have one).
-- **See that it is listening.** A small pill at the bottom of the screen ripples with your voice while Ramble listens, glows while you are hands-free, and settles while it transcribes. It stays grey for the moment the microphone takes to open (a second or two with Bluetooth headphones), so you know when to start talking. Between dictations a tiny pill waits there, lit once Ramble is ready.
+- **See that it is listening.** A small pill at the bottom of the screen ripples with your voice while Ramble listens, glows while you are hands-free, and settles while it transcribes. It stays grey for the moment the microphone takes to open (a second or two with Bluetooth headphones), so you know when to start talking. Between dictations a tiny pill waits there, lit once Ramble is ready. Right-click it to hide it for an hour or for good.
 - **Personal dictionary.** Add names and jargon so Ramble spells them your way. With Parakeet, Ramble re-checks the audio for your words (CTC vocabulary boosting), so a name it used to mishear comes out right. You can also list what it types instead ("cloud code" for "Claude Code").
 - **Your stats.** Words dictated today and this week, time saved compared with typing, and your speaking pace.
 - **Pick your speech model.** NVIDIA Parakeet (v3 multilingual or v2 English) or OpenAI Whisper (Large v3 Turbo or Small), running on the Neural Engine.

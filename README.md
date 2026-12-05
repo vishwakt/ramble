@@ -15,13 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/pill-listening.png" width="300" alt="The listening pill reacting to your voice">
-</p>
-
-<p align="center">
-  <img src="docs/images/panel-dark.png" width="360" alt="The Ramble panel: today's words, time saved, pace and the last dictation">
-  &nbsp;
-  <img src="docs/images/settings-light.png" width="380" alt="Ramble Settings: launch at login, hotkey, speech and cleanup models, dictionary">
+  <img src="docs/images/hero.jpg" width="820" alt="A dictated sentence pasted into an email, with Ramble's pill listening at the bottom of the screen">
 </p>
 
 ## What it does
@@ -37,6 +31,14 @@
 - **Numbers the way you type them.** "Ninety-nine dollars" becomes $99, "three thirty pm" becomes 3:30 PM, "twenty five percent" becomes 25%, and "read slash write" becomes read/write. Amounts are converted even with cleanup off; slashes and spoken commands like "new paragraph" need cleanup.
 - **Starts with your Mac.** Ramble opens when you log in. Turn this off in Settings.
 - **Fast.** About 1 second from releasing the key to pasted text on an M-series Mac with the default models.
+
+<p align="center">
+  <img src="docs/images/pill-states.jpg" width="820" alt="The pill's states: a tiny ready pill, grey while the microphone opens, a colored wave while listening, and cleaning up">
+</p>
+
+<p align="center">
+  <img src="docs/images/showcase.jpg" width="820" alt="The menu bar panel with today's words, time saved, pace and the last dictation, in front of Ramble Settings">
+</p>
 
 ## Make it yours
 

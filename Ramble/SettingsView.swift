@@ -9,9 +9,12 @@ struct SettingsView: View {
     @State private var stored: [StoredModel] = []
     @State private var checksForUpdates = true
 
-    /// `launchAtLogin` overrides the real setting, for screenshots only.
-    init(launchAtLogin: Bool? = nil) {
+    private let sampleStored: [StoredModel]?
+
+    /// `launchAtLogin` and `sampleStored` replace the real setting and models on disk, for screenshots only.
+    init(launchAtLogin: Bool? = nil, sampleStored: [StoredModel]? = nil) {
         _launchAtLogin = State(initialValue: launchAtLogin ?? LaunchAtLogin.isOn)
+        self.sampleStored = sampleStored
     }
 
     var body: some View {
@@ -118,7 +121,7 @@ struct SettingsView: View {
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { checksForUpdates = state.updater?.automaticallyChecks ?? true }
-        .onReceive(state.$status) { _ in stored = ModelStorage.onDisk(customID: state.customCleanupID) }
+        .onReceive(state.$status) { _ in stored = sampleStored ?? ModelStorage.onDisk(customID: state.customCleanupID) }
         .task(id: state.cleanupChoice) {
             if state.cleanupChoice == CleanupModel.server.id { await refreshServerModels() }
         }

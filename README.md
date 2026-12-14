@@ -49,7 +49,7 @@ Right-click the menu bar icon (or click the gear in its panel) and choose **Sett
 | Open Ramble when you log in | on or off | on |
 | Check for updates automatically | on or off; right-click the menu bar icon for **Check for Updates…** any time | on |
 | Show a small pill at the bottom of the screen when idle | lit when Ramble is ready, faint while it loads | on |
-| Play a sound when Ramble starts listening | a short tone when the microphone is live | on |
+| Play sounds when Ramble starts and stops listening | a short rising tone when the microphone is live, a falling one when you let go | on |
 | Hotkey | fn (🌐 Globe), Right ⌥ Option, Right ⌘ Command, Right ⌃ Control | fn |
 | Speech model | Parakeet v3 (25 languages), Parakeet v2 (English), Whisper Large v3 Turbo (99 languages), Whisper Small | Parakeet v3 |
 | Cleanup model | Qwen3 4B, Llama 3.2 3B, Gemma 4 E2B, Qwen2.5 1.5B, any MLX model from Hugging Face, a model in Ollama or LM Studio, or Off | Qwen2.5 1.5B (smallest download) |

@@ -49,7 +49,10 @@ private final class FloatingPanel {
 
     /// `bottom`: the gap between the panel and the bottom of the screen's usable area (above the Dock).
     func show(_ visible: Bool, bottom: CGFloat) {
-        if visible, let screen = NSScreen.main {  // the screen in use when it appears
+        // On the screen with the pointer, as it appears. NSScreen.main is the built-in display for an app
+        // that is never active, so with a second display the pill could show where you are not looking.
+        if visible, !wantsVisible, let screen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) })
+            ?? NSScreen.main {
             let f = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + bottom))
         }

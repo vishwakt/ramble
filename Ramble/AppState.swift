@@ -41,11 +41,14 @@ final class AppState: ObservableObject {
             idlePillHiddenUntil = nil  // turning it on (or off) in Settings ends "hide for an hour"
         }
     }
-    /// A short tone when the microphone goes live, the moment the pill turns from grey to color.
+    /// A short rising tone when the microphone goes live (the moment the pill turns from grey to color),
+    /// and a falling one when the key is released and Ramble stops listening.
     @Published var playsListeningSound: Bool {
         didSet { defaults.set(playsListeningSound, forKey: "playsListeningSound") }
     }
     private let listeningSound: NSSound? = Bundle.main.url(forResource: "listening", withExtension: "wav")
+        .flatMap { NSSound(contentsOf: $0, byReference: false) }
+    private let stoppedSound: NSSound? = Bundle.main.url(forResource: "stopped", withExtension: "wav")
         .flatMap { NSSound(contentsOf: $0, byReference: false) }
     /// Set by "Hide for an Hour" in the tiny pill's right-click menu. Kept across restarts.
     @Published private(set) var idlePillHiddenUntil: Date? {
@@ -475,6 +478,8 @@ final class AppState: ObservableObject {
 
     private func finishRecording() {
         guard status == .recording else { return }
+        // Only after the start tone played, so the two always come as a pair.
+        if micLive && playsListeningSound { listeningSound?.stop(); stoppedSound?.stop(); stoppedSound?.play() }
         handsFree = false
         micLive = false
         audioLevel = 0

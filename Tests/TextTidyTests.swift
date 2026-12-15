@@ -22,6 +22,10 @@ final class TextTidyTests: XCTestCase {
         XCTAssertTrue(TextTidy.isRewrite("Sure, here's a summary of the last three emails: 1. Email 1: the launch moved",
                                          of: "summarize the last three emails"))
         XCTAssertTrue(TextTidy.isRewrite("Paris.", of: "what is the capital of France"))
+        XCTAssertTrue(TextTidy.isRewrite(
+            "What's the best way to pitch yourself and also give them enough information that they would be open to writing me a recommendation letter?",
+            of: "What's the best way to pitch myself and also give them enough information that they would be open to writing me a recommendation letter?"))
+        XCTAssertTrue(TextTidy.isRewrite("You're going to the store.", of: "I am going to the store"))
         // Real cleanups.
         XCTAssertFalse(TextTidy.isRewrite("What are the key takeaways?", of: "What are the key takeaways"))
         XCTAssertFalse(TextTidy.isRewrite("I think we should ship on Monday.",
@@ -31,6 +35,8 @@ final class TextTidyTests: XCTestCase {
                                           of: "the budget is twelve hundred dollars for the front end slash back end work thanks"))
         XCTAssertFalse(TextTidy.isRewrite("Let\u{2019}s meet today.", of: "let's meet today"))
         XCTAssertFalse(TextTidy.isRewrite("", of: "um uh you know"))  // all fillers
+        XCTAssertFalse(TextTidy.isRewrite("Can you help me write my resume?", of: "can you help me write my resume"))
+        XCTAssertFalse(TextTidy.isRewrite("I think we should go.", of: "I I think um we should go"))  // repeated word dropped
     }
 
     func testPercentSign() {

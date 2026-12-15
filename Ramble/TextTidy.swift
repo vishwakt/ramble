@@ -31,9 +31,10 @@ enum TextTidy {
     }
 
     /// Small cleanup models sometimes answer a dictated question or request instead of tidying it
-    /// ("What are the key takeaways" -> "Key takeaways are not provided in the transcript.").
-    /// Tidying only deletes and fixes a few words, so a real cleanup keeps most of what was said and adds
-    /// little; an answer brings in new words or drops most of the transcript.
+    /// ("What are the key takeaways" -> "Key takeaways are not provided in the transcript."), or rephrase it
+    /// as if replying ("the best way to pitch myself" -> "the best way to pitch yourself").
+    /// Tidying only deletes and fixes a few words, so a real cleanup keeps most of what was said, adds
+    /// little and never brings in a pronoun that was not said.
     static func isRewrite(_ output: String, of input: String) -> Bool {
         func words(_ text: String) -> [String] {
             text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
@@ -42,8 +43,15 @@ enum TextTidy {
         let said = Set(words(input)), wrote = words(output)
         guard said.count >= 3, !wrote.isEmpty else { return false }  // too short to judge; all fillers
         // Digits don't count as new: "twelve hundred" -> "1,200" is a normal edit.
-        let added = wrote.filter { !said.contains($0) && !$0.allSatisfy(\.isNumber) }.count
+        let added = wrote.filter { !said.contains($0) && !$0.allSatisfy(\.isNumber) }
         let kept = said.intersection(wrote).count
-        return added > max(2, said.count / 4) || kept * 2 < said.count
+        return added.count > max(2, said.count / 4) || kept * 2 < said.count
+            || added.contains { pronouns.contains(String($0.prefix { $0 != "'" })) }  // "you're" counts as "you"
     }
+
+    private static let pronouns: Set<String> = [
+        "i", "me", "my", "mine", "myself", "we", "us", "our", "ours", "ourselves",
+        "you", "your", "yours", "yourself", "yourselves", "he", "him", "his", "himself",
+        "she", "her", "hers", "herself", "they", "them", "their", "theirs", "themselves",
+    ]
 }

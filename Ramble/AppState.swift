@@ -546,9 +546,15 @@ final class AppState: ObservableObject {
         if let cleaner, !raw.isEmpty {
             status = .cleaning
             let start = clock.now
-            let output = try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary))
-            // In case the model quoted the text, changed a spelling back or left stray punctuation.
-            cleaned = TextTidy.apply(PersonalDictionary.apply(dictionary, to: TextTidy.unquote(output, input: cleaned)))
+            let output = TextTidy.unquote(try await cleaner.clean(cleaned, hint: PersonalDictionary.cleanupHint(dictionary)),
+                                          input: cleaned)
+            if TextTidy.isRewrite(output, of: cleaned) {
+                // It answered instead of tidying: paste what was said, uncleaned.
+                Self.log.notice("Cleanup answered instead of tidying; pasted the transcript")
+            } else {
+                // In case the model changed a spelling back or left stray punctuation.
+                cleaned = TextTidy.apply(PersonalDictionary.apply(dictionary, to: output))
+            }
             cleanupMs = (clock.now - start).milliseconds
         }
         return Dictation(raw: raw, cleaned: cleaned, audioSeconds: audioSeconds, speechMs: speechMs, cleanupMs: cleanupMs)

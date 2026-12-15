@@ -29,4 +29,21 @@ enum TextTidy {
         }
         return output
     }
+
+    /// Small cleanup models sometimes answer a dictated question or request instead of tidying it
+    /// ("What are the key takeaways" -> "Key takeaways are not provided in the transcript.").
+    /// Tidying only deletes and fixes a few words, so a real cleanup keeps most of what was said and adds
+    /// little; an answer brings in new words or drops most of the transcript.
+    static func isRewrite(_ output: String, of input: String) -> Bool {
+        func words(_ text: String) -> [String] {
+            text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+                .split { !($0.isLetter || $0.isNumber || $0 == "'") }.map(String.init)
+        }
+        let said = Set(words(input)), wrote = words(output)
+        guard said.count >= 3, !wrote.isEmpty else { return false }  // too short to judge; all fillers
+        // Digits don't count as new: "twelve hundred" -> "1,200" is a normal edit.
+        let added = wrote.filter { !said.contains($0) && !$0.allSatisfy(\.isNumber) }.count
+        let kept = said.intersection(wrote).count
+        return added > max(2, said.count / 4) || kept * 2 < said.count
+    }
 }
